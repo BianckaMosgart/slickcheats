@@ -29,6 +29,7 @@ const cryptoPay = require('./lib/crypto-payments');
 const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
+const { buildWelcomeEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -651,7 +652,7 @@ function renderCheckoutPage(items, currency, user = null) {
           </div>
 
           <div class="cs-promo-row">
-            <input class="cs-input" id="cs-promo-input" type="text" placeholder="Promo code (e.g. CORE10)">
+            <input class="cs-input" id="cs-promo-input" type="text" placeholder="Promo code">
             <button type="button" class="cs-promo-btn" id="cs-promo-btn">Apply</button>
           </div>
           <div class="cs-promo-msg" id="cs-promo-msg"></div>
@@ -1043,7 +1044,7 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
 }
 
 
-async function renderInvoicePage(ord, currency) {
+async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessionId = '' } = {}) {
   const totalFormatted = fmt((Number(ord.totalEur) || 0) / CURRENCIES.EUR.rate, ord.currency || currency || 'EUR');
   const st = String(ord.status || 'pending').toLowerCase();
   const cMeta = ord.crypto || null;
@@ -1053,16 +1054,17 @@ async function renderInvoicePage(ord, currency) {
   const qrUrl = qrData
     ? `https://api.qrserver.com/v1/create-qr-code/?size=210x210&bgcolor=0d1017&color=f4f5f8&data=${encodeURIComponent(qrData)}`
     : '';
+  const accessQs = accessToken ? `?access=${encodeURIComponent(accessToken)}` : '';
   const loaderFiles = st === 'paid' ? await listLoaderFiles() : [];
   const downloads = st === 'paid'
     ? loaderFiles.map((fname) => ({
         filename: fname,
         url: `/api/downloads/${sec.signDownloadToken({
           orderId: ord.orderId,
-          userId: ord.userId || ord.sessionId || '',
+          userId: ord.userId || viewerSessionId || ord.sessionId || '',
           file: fname,
           expMs: Date.now() + 15 * 60 * 1000,
-        })}`,
+        })}${accessQs}`,
       }))
     : [];
 
@@ -1091,7 +1093,7 @@ async function renderInvoicePage(ord, currency) {
         ${downloads.length ? `<div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">${downloads.map((d) => `<a href="${esc(d.url)}" class="cs-btn-ghost">Download ${esc(d.filename)}</a>`).join('')}</div>` : ''}
         <div class="cs-success-actions">
           <a href="/account/?tab=orders" class="cs-btn-ghost">My orders</a>
-          <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf" target="_blank" rel="noopener" class="cs-btn-ghost">Download Invoice PDF</a>
+          <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf${accessQs}" target="_blank" rel="noopener" class="cs-btn-ghost">Download Invoice PDF</a>
           <a href="/store/" class="cs-btn-ghost">Back to store →</a>
         </div>
       </section>`
@@ -1340,17 +1342,17 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, coin =
         : { name: 'Confirmed By', value: String(actor || source || 'Verified Payment'), inline: true },
     }).catch(() => {});
 
-    // Send Payment Confirmation + Download Link Email
+    // Send Order Completed + License Key Email (Resend — works for both registered accounts AND guest checkouts)
     const pdfBuf = sec.generateInvoicePdf(ord);
-    const keysListHtml = (ord.deliveredItems || [])
-      .map((it) => `<li><strong>${esc(it.title)}</strong> (${esc(it.variantLabel)}): <code>${esc(it.key)}</code></li>`)
-      .join('');
-    sendTransactionalEmail({
-      to: ord.email,
-      subject: `SlickCheats Payment Confirmed — Invoice ${ord.invoiceNumber}`,
-      html: `<p>Your payment for order <strong>${esc(ord.orderId)}</strong> (${esc(ord.invoiceNumber)}) has been confirmed.</p><ul>${keysListHtml}</ul><p>Access your keys and downloads anytime in your SlickCheats Account.</p>`,
-      attachments: [{ filename: `${ord.invoiceNumber}.pdf`, content: pdfBuf }],
-    }).catch(() => {});
+    const siteOrigin = (process.env.SITE_URL || 'https://www.slickcheats.com').replace(/\/+$/, '');
+    const accessToken = sec.signOrderAccessToken(ord.orderId, ord.email);
+    const invoiceUrl = `${siteOrigin}/invoice/${encodeURIComponent(ord.orderId)}?access=${encodeURIComponent(accessToken)}`;
+    sendTransactionalEmail(buildOrderCompletedEmail({
+      order: ord,
+      totalFormatted,
+      invoiceUrl,
+      pdfBuf,
+    })).catch((e) => console.warn('[Order completed email]', e && e.message));
   }
 
   return { ok: true, alreadyPaid: paidRes.alreadyPaid, order: ord, newBalance };
@@ -1663,6 +1665,11 @@ async function handleRequest(req, res) {
       }
       if (accessToken) setAuthCookies(res, accessToken, refreshToken, req);
       await orderStore.appendAuditLog({ actor: userObj?.id || 'register', action: 'auth.register', ip });
+      // Send Welcome Email via Resend (non-blocking)
+      sendTransactionalEmail(buildWelcomeEmail({
+        username: cleanName,
+        email: email.trim(),
+      })).catch((e) => console.warn('[Welcome email]', e && e.message));
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ ok: true, user: formatUser(userObj) }));
     } catch (err) {
@@ -1874,14 +1881,7 @@ async function handleRequest(req, res) {
         extraField: { name: 'Invoice & Deposit', value: `\`${ord.invoiceNumber}\` · \`${targetAddress}\``, inline: false },
       }).catch(() => {});
 
-      // Send Invoice PDF Email to customer
-      const pdfBuf = sec.generateInvoicePdf(ord);
-      sendTransactionalEmail({
-        to: ord.email,
-        subject: `SlickCheats Invoice ${ord.invoiceNumber} — Awaiting Payment`,
-        html: `<p>Thank you for your order <strong>${esc(ord.orderId)}</strong>.</p><p>Invoice <strong>${esc(ord.invoiceNumber)}</strong> is attached as PDF. Status: <strong>PENDING</strong>.</p><p>Send exactly <code>${expectedAmount} ${selCoin}</code> to <code>${targetAddress}</code> on ${esc(meta.network)}.</p>`,
-        attachments: [{ filename: `${ord.invoiceNumber}.pdf`, content: pdfBuf }],
-      }).catch(() => {});
+      // Pending orders do NOT send customer emails — key email fires ONLY when order is completed.
 
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({
@@ -2029,14 +2029,15 @@ async function handleRequest(req, res) {
     }
   }
 
-  // 3. Invoice PDF Download (STRICT IDOR CHECK — owner or admin only)
+  // 3. Invoice PDF Download (STRICT IDOR CHECK — owner, admin, or signed email access token)
   const invoicePdfMatch = pathname.match(/^\/api\/orders\/([A-Z0-9-]+)\/invoice\.pdf$/i);
   if (invoicePdfMatch && req.method === 'GET') {
     const orderId = invoicePdfMatch[1].toUpperCase();
     const ord = await orderStore.getOrder(orderId);
     const { sid } = getSession(req, res);
     const user = await getAuthUser(req, res).catch(() => null);
-    if (!ord || !orderStore.canAccessOrder(ord, { user, sessionId: sid })) {
+    const hasEmailAccess = Boolean(ord && query && query.access && sec.verifyOrderAccessToken(ord.orderId, ord.email, query.access));
+    if (!ord || (!hasEmailAccess && !orderStore.canAccessOrder(ord, { user, sessionId: sid }))) {
       res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ ok: false, error: 'Invoice not found.' }));
     }
@@ -2064,10 +2065,11 @@ async function handleRequest(req, res) {
       res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({ ok: false, error: 'Order not found.' }));
     }
-    // Enforce logged-in user for user-owned orders + strict ownership match + token user binding
+    // Enforce logged-in user for user-owned orders + strict ownership match + token user binding (or signed email access link)
     const callerId = user ? user.id : '';
     const isAdmin = Boolean(user && ['ADMIN', 'STAFF'].includes(user.role));
-    if (!isAdmin) {
+    const hasEmailAccess = Boolean(query && query.access && sec.verifyOrderAccessToken(ord.orderId, ord.email, query.access));
+    if (!isAdmin && !hasEmailAccess) {
       if (ord.userId && (!user || user.id !== ord.userId)) {
         res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify({ ok: false, error: 'You are not authorized to download this file.' }));
@@ -2468,14 +2470,16 @@ async function handleRequest(req, res) {
   }
 
   
-  // Dedicated Custom Invoice URL (/invoice/ORD-...) — owner or admin only
+  // Dedicated Custom Invoice URL (/invoice/ORD-...) — owner, admin, or signed guest email link
   const invPageMatch = pathname.match(/^\/invoice\/([A-Z0-9-]+)\/?$/i);
   if (invPageMatch && req.method === 'GET') {
     const orderId = invPageMatch[1].toUpperCase();
     let ord = await orderStore.getOrder(orderId);
     const { sid, currency } = getSession(req, res);
     const user = await getAuthUser(req, res).catch(() => null);
-    if (!ord || !orderStore.canAccessOrder(ord, { user, sessionId: sid })) {
+    const rawAccess = query && query.access ? String(query.access).trim() : '';
+    const hasEmailAccess = Boolean(ord && rawAccess && sec.verifyOrderAccessToken(ord.orderId, ord.email, rawAccess));
+    if (!ord || (!hasEmailAccess && !orderStore.canAccessOrder(ord, { user, sessionId: sid }))) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end('<!doctype html><html><body style="background:#0a0b10;color:#f4f5f8;font-family:Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;"><div style="text-align:center;"><h2>Invoice not found</h2><p style="color:#8a8a91;">Sign in to the account that created this order, or return to the store.</p><a href="/account/?tab=orders" style="color:#4da3ff;">Go to My Orders →</a></div></body></html>');
     }
@@ -2485,7 +2489,7 @@ async function handleRequest(req, res) {
       if (fin && fin.ok && fin.order) ord = fin.order;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(await renderInvoicePage(ord, currency));
+    return res.end(await renderInvoicePage(ord, currency, { accessToken: hasEmailAccess ? rawAccess : '', viewerSessionId: sid }));
   }
 
   if ((pathname === '/account/' || pathname === '/account' || pathname === '/account/licenses/' || pathname === '/account/licenses') && req.method === 'GET') {

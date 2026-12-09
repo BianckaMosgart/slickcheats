@@ -1391,6 +1391,27 @@
 
         <section class="adm-card">
           <div class="adm-card-head">
+            <h2 class="adm-card-title">Resend Email Test (Live Delivery Check)</h2>
+            <button type="button" class="adm-btn adm-btn-sm adm-btn-primary" id="btn-test-email">Send Test Email →</button>
+          </div>
+          <div class="adm-form-grid">
+            <div class="adm-field">
+              <label>Recipient Email Address</label>
+              <input class="adm-input" id="te-email" type="email" value="${esc(currentAdmin?.email || '')}" placeholder="recipient@example.com">
+            </div>
+            <div class="adm-field">
+              <label>Template to Test</label>
+              <select class="adm-select" id="te-type">
+                <option value="order_completed">Order Completed + License Key (license-delivery-confirmation)</option>
+                <option value="welcome">Welcome / Registration Email (account-activation)</option>
+              </select>
+            </div>
+            <div class="adm-field is-full" id="te-status" hidden style="padding:10px 14px;border-radius:10px;font-size:13px;"></div>
+          </div>
+        </section>
+
+        <section class="adm-card">
+          <div class="adm-card-head">
             <h2 class="adm-card-title">Discord Webhooks &amp; Alerts</h2>
             <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" id="btn-test-wh">Send Test Webhook →</button>
           </div>
@@ -1412,6 +1433,42 @@
         </div>
       </form>
     `;
+
+    document.getElementById('btn-test-email').onclick = async () => {
+      const btn = document.getElementById('btn-test-email');
+      const email = document.getElementById('te-email').value.trim();
+      const type = document.getElementById('te-type').value;
+      const box = document.getElementById('te-status');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return toast('Enter a valid email address first.', 'err');
+      }
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      if (box) box.hidden = true;
+      try {
+        const res = await api('/api/admin/email/test', { method: 'POST', body: { email, type } });
+        toast(`Test email sent to ${res.to} (${res.templateId})`);
+        if (box) {
+          box.hidden = false;
+          box.style.background = 'rgba(52,211,153,.12)';
+          box.style.border = '1px solid rgba(52,211,153,.35)';
+          box.style.color = '#6ee7b7';
+          box.textContent = `✓ Delivered via Resend (HTTP ${res.httpStatus}) to ${res.to} using template "${res.templateId}".`;
+        }
+      } catch (err) {
+        toast(err.message, 'err');
+        if (box) {
+          box.hidden = false;
+          box.style.background = 'rgba(239,68,68,.12)';
+          box.style.border = '1px solid rgba(239,68,68,.35)';
+          box.style.color = '#fca5a5';
+          box.textContent = `✕ ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Test Email →';
+      }
+    };
 
     document.getElementById('btn-test-wh').onclick = async () => {
       const url = document.getElementById('wh-url').value.trim();
@@ -1508,7 +1565,7 @@
         <pre class="adm-pre">curl -X POST "${origin}/api/v1/verify-license" \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: cs_live_YOUR_API_KEY" \\
-  -d '{"license_key": "CORE-XXXX-YYYY-ZZZZ"}'</pre>
+  -d '{"license_key": "SLICK-XXXX-YYYY-ZZZZ"}'</pre>
 
         <h3 style="font-size:14px;margin:18px 0 6px;">2. Fetch Live Product Statuses — <code>GET ${origin}/api/v1/products/status</code></h3>
         <pre class="adm-pre">curl "${origin}/api/v1/products/status" \\

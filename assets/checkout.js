@@ -188,30 +188,14 @@
     selectMethod('card');
   }
 
-  // Crypto coin buttons + address copy
+  // Crypto coin buttons
   const coinBtns = root.querySelectorAll('.cs-coin-btn');
-  const coinAddr = document.getElementById('cs-coin-address');
-  const copyAddrBtn = document.getElementById('cs-copy-addr');
-  const ADDRESSES = {
-    BTC: 'bc1qcore9x7m4v2p8k3n5t6w0y2z8q4r7s9l2h5j6e',
-    LTC: 'ltc1qcore8v3p2k7m9x4n6t2w5y8z0q3r6s9l4h2f',
-    USDT: 'TCore7x9M4v2P8k3N5t6W0y2Z8q4R7s9L2',
-    ETH: '0xC0RE94a8F32b1E7c5D09a4E82fB11c6A4d9E77F2',
-  };
   coinBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       state.coin = btn.getAttribute('data-coin');
       coinBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
-      if (coinAddr) coinAddr.textContent = ADDRESSES[state.coin] || ADDRESSES.BTC;
     });
   });
-  if (copyAddrBtn && coinAddr) {
-    copyAddrBtn.addEventListener('click', () => {
-      navigator.clipboard?.writeText(coinAddr.textContent.trim()).catch(() => {});
-      copyAddrBtn.textContent = 'Copied!';
-      setTimeout(() => { copyAddrBtn.textContent = 'Copy'; }, 1500);
-    });
-  }
 
   // Live email validation indicator
   const emailField = document.getElementById('cs-email');
