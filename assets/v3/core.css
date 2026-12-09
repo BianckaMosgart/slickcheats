@@ -2415,11 +2415,12 @@ button { cursor: pointer; }
 .v3-bento-copy.is-narrow {
   max-width: 64%;
 }
-.v3-bento-art.is-bolt {
-  width: 208px;
-  height: 208px;
-  top: 22px;
+.v3-bento-card.span-7 .v3-bento-art.is-bolt {
+  width: 174px;
+  height: 174px;
+  top: 50%;
   right: 34px;
+  transform: translateY(-50%);
   -webkit-mask-image: none;
   mask-image: none;
 }
@@ -2540,15 +2541,16 @@ button { cursor: pointer; }
   }
   .v3-bento-art,
   .v3-bento-card.span-7 .v3-bento-art,
-  .v3-bento-art.is-bolt,
+  .v3-bento-card.span-7 .v3-bento-art.is-bolt,
   .v3-bento-art.is-telemetry,
   .v3-bento-art.is-reviews-art,
   .v3-bento-art.is-faq-art {
-    width: 118px;
-    height: 118px;
-    top: 14px;
-    right: 12px;
-    opacity: 0.88;
+    width: 112px;
+    height: 112px;
+    top: 50%;
+    right: 14px;
+    transform: translateY(-50%);
+    opacity: 0.9;
   }
   .v3-collection-card {
     padding: 16px;
@@ -2584,5 +2586,163 @@ button { cursor: pointer; }
   .v3-pdp-perk-art {
     width: 82px;
     height: 82px;
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   17. COMPACT GAMES SHORTCUT SECTION (HOMEPAGE)
+   -------------------------------------------------------------------------- */
+.v3-games-compact {
+  padding: 24px 0 !important;
+}
+.v3-games-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.v3-games-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.v3-games-all {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-hi);
+  text-decoration: none;
+  transition: color 0.2s var(--ease);
+}
+.v3-games-all:hover {
+  color: #ffffff;
+}
+.v3-games-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.v3-game-short {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 16px;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
+}
+.v3-game-short:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.v3-game-short-img {
+  width: 112px;
+  height: 70px;
+  border-radius: 11px;
+  object-fit: cover;
+  display: block;
+  background: #080c14;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.v3-game-short-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.v3-game-short-info strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.v3-game-short-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.v3-game-short-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ok);
+}
+.v3-game-short-dot i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+}
+.v3-game-short-dot.st-maintenance { color: var(--info); }
+.v3-game-short-dot.st-testing { color: var(--warn); }
+.v3-game-short-dot.st-down { color: var(--danger); }
+.v3-game-short-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #dbe7fb;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  white-space: nowrap;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.v3-game-short:hover .v3-game-short-cta {
+  background: var(--accent);
+  border-color: rgba(147, 197, 253, 0.5);
+  color: #ffffff;
+}
+
+@media (max-width: 780px) {
+  .v3-games-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .v3-games-compact {
+    padding: 18px 0 !important;
+  }
+  .v3-game-short {
+    grid-template-columns: 74px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 10px 10px 10px 10px;
+  }
+  .v3-game-short-img {
+    width: 74px;
+    height: 48px;
+    border-radius: 9px;
+  }
+  .v3-game-short-info strong {
+    font-size: 13.5px;
+  }
+  .v3-game-short-meta {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .v3-game-short-cta {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
