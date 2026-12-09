@@ -410,63 +410,44 @@ function renderCartDrawer(items, currency) {
   const subtotalUsd = items.reduce((sum, it) => sum + it.unitUsd * it.qty, 0);
   const itemLabel = totalCount === 1 ? '1 item' : `${totalCount} items`;
 
-  let bodyHtml = '';
   if (items.length === 0) {
-    bodyHtml = `
-      <div class="theme-bag-empty">
-        <div class="theme-cart-empty-symbol">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l1 14H4L5 7Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg>
-        </div>
-        <h3>Your cart is empty.</h3>
-        <p>Choose a game or browse DMA hardware.</p>
-        <a class="theme-cart-checkout" href="/store/"><span>Browse games</span><span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></span></a>
-        <a class="theme-cart-empty-link" href="/dma/">Explore hardware <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>
-      </div>`;
-  } else {
-    const lines = items.map((it) => `
-      <div class="theme-cart-line" data-line-id="${esc(it.id)}">
-        <div class="theme-cart-line-art">
-          ${it.image ? `<img src="${esc(it.image)}" alt="${esc(it.title)}" style="width:52px;height:52px;object-fit:cover;border-radius:10px;">` : ''}
-        </div>
-        <div class="theme-cart-line-info">
-          <div class="theme-cart-line-heading">
-            <a href="${esc(it.route)}">${esc(it.title)}</a>
-            <strong>${esc(fmt(it.unitUsd * it.qty, currency))}</strong>
-          </div>
-          <div class="theme-cart-line-meta">${esc(it.variantLabel)}</div>
-          <div class="theme-cart-item-controls" style="display:flex;align-items:center;gap:10px;margin-top:8px;">
-            <div class="theme-qty-stepper" style="display:inline-flex;align-items:center;gap:8px;background:#18181b;border:1px solid #2a2a2e;border-radius:10px;padding:3px 8px;">
-              <button type="button" data-qty="${esc(it.id)}" data-delta="-1" aria-label="Decrease quantity" style="background:none;border:0;color:#f4f3ef;cursor:pointer;font-size:15px;">−</button>
-              <output style="min-width:18px;text-align:center;color:#f4f3ef;font-size:13px;">${it.qty}</output>
-              <button type="button" data-qty="${esc(it.id)}" data-delta="1" aria-label="Increase quantity" style="background:none;border:0;color:#f4f3ef;cursor:pointer;font-size:15px;">+</button>
-            </div>
-            <button type="button" class="theme-cart-remove" data-qty="${esc(it.id)}" data-delta="-${it.qty}" style="background:none;border:0;color:#8a8a91;cursor:pointer;font-size:12px;">Remove</button>
-          </div>
-        </div>
-      </div>`).join('');
-
-    bodyHtml = `
-      <div class="theme-cart-lines" style="display:flex;flex-direction:column;gap:14px;">${lines}</div>
-      <div class="theme-cart-summary" style="margin-top:20px;padding-top:16px;border-top:1px solid #2a2a2e;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
-          <span class="theme-cart-summary-label" style="color:#b2b2b7;font-size:14px;">Subtotal (${esc(currency)})</span>
-          <strong style="color:#f4f3ef;font-size:20px;font-variant-numeric:tabular-nums;">${esc(fmt(subtotalUsd, currency))}</strong>
-        </div>
-        <a class="theme-cart-checkout" href="/store/cart/">
-          <span>Proceed to checkout</span>
-          <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></span>
-        </a>
-      </div>`;
+    return `<div class="v3-cart-empty">
+      <div class="v3-cart-empty-ico">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l1 12H5L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+      </div>
+      <h3>Your cart is empty.</h3>
+      <p>Browse our Fortnite &amp; Rob Run catalog for instant automated delivery.</p>
+      <a class="v3-btn v3-btn-glass" style="height:40px;padding:0 18px;margin-top:6px;" href="/store/">Browse Catalog →</a>
+    </div>`;
   }
 
-  return `<div class="theme-dialog-head theme-cart-head">
-    <div class="theme-cart-heading">
-      <span class="theme-cart-heading-symbol"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l1 14H4L5 7Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/></svg></span>
-      <div><h2 id="bag-title">Your cart</h2><span class="theme-cart-item-count">${itemLabel}</span></div>
-    </div>
-    <button class="theme-icon-button" data-dialog-close aria-label="Close cart"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
-  </div>
-  <div class="theme-bag-content">${bodyHtml}</div>`;
+  const lines = items.map((it) => `
+    <div class="v3-cart-item" data-line-id="${esc(it.id)}">
+      ${it.image ? `<img class="v3-cart-thumb" src="${esc(it.image)}" alt="${esc(it.title)}"/>` : '<div class="v3-cart-thumb"></div>'}
+      <div class="v3-cart-item-body">
+        <div class="v3-cart-item-top">
+          <a class="v3-cart-item-title" href="${esc(it.route)}">${esc(it.title)}</a>
+          <strong class="v3-cart-item-price">${esc(fmt(it.unitUsd * it.qty, currency))}</strong>
+        </div>
+        <div class="v3-cart-item-meta">${esc(it.variantLabel)}</div>
+        <div class="v3-cart-item-actions">
+          <div class="v3-cart-stepper">
+            <button type="button" data-qty="${esc(it.id)}" data-current="${it.qty}" data-delta="-1" aria-label="Decrease quantity">−</button>
+            <output>${it.qty}</output>
+            <button type="button" data-qty="${esc(it.id)}" data-current="${it.qty}" data-delta="1" aria-label="Increase quantity">+</button>
+          </div>
+          <button type="button" class="v3-cart-remove" data-qty="${esc(it.id)}" data-current="${it.qty}" data-delta="-${it.qty}">Remove</button>
+        </div>
+      </div>
+    </div>`).join('');
+
+  return `<div class="v3-cart-count-bar"><span>${itemLabel}</span><span style="color:#34d399;">Instant delivery</span></div>
+    <div class="v3-cart-list">${lines}</div>
+    <div class="v3-cart-summary">
+      <div class="v3-cart-sum-row"><span>Delivery</span><span style="color:#34d399;font-weight:600;">Instant · Free</span></div>
+      <div class="v3-cart-sum-row is-total"><span>Subtotal (${esc(currency)})</span><strong>${esc(fmt(subtotalUsd, currency))}</strong></div>
+      <div class="v3-cart-crypto-note">● Automatic -5% off with Crypto at checkout</div>
+    </div>`;
 }
 
 function renderCheckoutPage(items, currency, user = null) {

@@ -123,23 +123,59 @@
   const cartWrap = document.getElementById('v3-cart-drawer');
   const cartBody = document.getElementById('v3-cart-body');
 
-  async function openCart() {
-    if (!cartWrap || !cartBody) return;
-    cartWrap.classList.add('is-open');
-    cartBody.innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-3);">Loading cart…</div>';
+  async function refreshCartDrawer(showLoading = false) {
+    if (!cartBody) return;
+    if (showLoading) {
+      cartBody.innerHTML = '<div style="padding:36px;text-align:center;color:var(--text-3);">Loading cart…</div>';
+    }
     try {
       const res = await fetch('/store/?do=drawer', { credentials: 'same-origin' });
       const html = await res.text();
-      // Parse items cleanly or show server drawer HTML styled in v3
       cartBody.innerHTML = html;
-      // Enhance any checkout link inside drawer
       hydrateCart();
     } catch {
       cartBody.innerHTML = '<div style="padding:24px;color:var(--danger);">Could not load cart. <a href="/store/cart/" style="color:var(--accent-hi);">Open checkout →</a></div>';
     }
   }
+
+  async function openCart() {
+    if (!cartWrap || !cartBody) return;
+    cartWrap.classList.add('is-open');
+    await refreshCartDrawer(true);
+  }
   function closeCart() {
     if (cartWrap) cartWrap.classList.remove('is-open');
+  }
+
+  if (cartBody) {
+    cartBody.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-qty]');
+      if (!btn || btn.disabled) return;
+      const id = btn.getAttribute('data-qty');
+      const cur = parseInt(btn.getAttribute('data-current') || '1', 10) || 1;
+      const delta = parseInt(btn.getAttribute('data-delta') || '0', 10) || 0;
+      const nextQty = Math.max(0, Math.min(20, cur + delta));
+      const row = btn.closest('.v3-cart-item');
+      if (row) row.style.opacity = '0.55';
+      btn.disabled = true;
+      try {
+        const fd = new URLSearchParams();
+        fd.append(`item[${id}]`, String(nextQty));
+        await fetch('/store/cart/?do=quantities', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-CSRF-Token': getCookie('core_csrf'),
+          },
+          credentials: 'same-origin',
+          body: fd.toString(),
+        });
+        await refreshCartDrawer(false);
+      } catch {
+        if (row) row.style.opacity = '';
+        btn.disabled = false;
+      }
+    });
   }
 
   document.querySelectorAll('[data-v3-open-cart]').forEach((b) => b.addEventListener('click', openCart));
