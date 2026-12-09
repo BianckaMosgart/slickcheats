@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none">
+  <defs>
+    <radialGradient id="fq-glow" cx="50%" cy="50%" r="46%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.35"/>
+      <stop offset="65%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fq-metal" x1="40" y1="30" x2="215" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="30%" stop-color="#94a3b8"/>
+      <stop offset="58%" stop-color="#e2e8f0"/>
+      <stop offset="85%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="fq-body" x1="60" y1="50" x2="200" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#0f172a" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#020617" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="260" fill="#000000"/>
+  <circle cx="130" cy="130" r="110" fill="url(#fq-glow)"/>
+  <g transform="rotate(6 130 130)">
+    <rect x="52" y="52" width="156" height="156" rx="40" fill="url(#fq-body)" stroke="url(#fq-metal)" stroke-width="5"/>
+    <path d="M105 103c0-14.5 11-25.5 25.5-25.5 15 0 25.5 10.5 25.5 24 0 10.5-6.5 16.5-15 21.5-8 4.5-11 8-11 16v4" stroke="url(#fq-metal)" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="130" cy="173" r="9" fill="url(#fq-metal)"/>
+  </g>
+</svg>

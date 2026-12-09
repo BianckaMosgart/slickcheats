@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 80 352 352" fill="none">
+  <defs>
+    <linearGradient id="topArm" x1="180" y1="108" x2="396" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b4e0ff"/>
+      <stop offset="48%" stop-color="#5db0ff"/>
+      <stop offset="100%" stop-color="#297eff"/>
+    </linearGradient>
+    <linearGradient id="spineGrad" x1="114" y1="120" x2="212" y2="402" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7ec4ff"/>
+      <stop offset="46%" stop-color="#3c92ff"/>
+      <stop offset="100%" stop-color="#1554cc"/>
+    </linearGradient>
+    <linearGradient id="botArm" x1="184" y1="334" x2="396" y2="402" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1657cf"/>
+      <stop offset="55%" stop-color="#2c81f5"/>
+      <stop offset="100%" stop-color="#60b2ff"/>
+    </linearGradient>
+    <linearGradient id="coreLight" x1="252" y1="210" x2="320" y2="276" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#eaf6ff"/>
+      <stop offset="55%" stop-color="#7ec4ff"/>
+      <stop offset="100%" stop-color="#3b93ff"/>
+    </linearGradient>
+    <linearGradient id="coreDark" x1="296" y1="256" x2="342" y2="302" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4da3ff"/>
+      <stop offset="100%" stop-color="#1859d6"/>
+    </linearGradient>
+  </defs>
+
+  <polygon points="184,110 212,178 182,208 182,304 212,334 184,402 114,332 114,180" fill="url(#spineGrad)"/>
+  <polygon points="184,110 352,110 396,154 372,178 212,178" fill="url(#topArm)"/>
+  <polygon points="212,334 372,334 396,358 352,402 184,402" fill="url(#botArm)"/>
+  <polyline points="116,181 184,112 351,112 394,154" stroke="#d8f0ff" stroke-opacity="0.55" stroke-width="3" stroke-linejoin="miter"/>
+
+  <polygon points="296,210 250,256 296,302" fill="url(#coreLight)"/>
+  <polygon points="296,210 342,256 296,302" fill="url(#coreDark)"/>
+  <polygon points="296,210 250,256 296,256" fill="#e6f5ff" fill-opacity="0.45"/>
+</svg>

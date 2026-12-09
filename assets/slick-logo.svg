@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sc-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a2c4e"/>
+      <stop offset="52%" stop-color="#0b1324"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+    <radialGradient id="sc-glow" cx="32" cy="18" r="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sc-ring" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bfdbfe" stop-opacity="0.80"/>
+      <stop offset="46%" stop-color="#3b82f6" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="sc-upper" x1="18" y1="14" x2="46" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#93c5fd"/>
+    </linearGradient>
+    <linearGradient id="sc-lower" x1="20" y1="28" x2="46" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="52%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <!-- Single mathematically symmetric S silhouette (180-deg rotational symmetry around 32,32) -->
+    <clipPath id="sc-s-clip">
+      <path d="M46.5 15.5H24.2C19.3 15.5 16.5 18.4 16.5 23.1V24.9C16.5 29.4 19.3 32.1 24.4 33.1L38.4 35.6C40.1 35.9 40.7 36.7 40.7 38.1V39.2C40.7 40.7 39.8 41.5 38.0 41.5H20.4L17.5 48.5H39.8C44.7 48.5 47.5 45.6 47.5 40.9V39.1C47.5 34.6 44.7 31.9 39.6 30.9L25.6 28.4C23.9 28.1 23.3 27.3 23.3 25.9V24.8C23.3 23.3 24.2 22.5 26.0 22.5H43.6L46.5 15.5Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Obsidian hardware tile -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#sc-bg)" stroke="url(#sc-ring)" stroke-width="2"/>
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#sc-glow)"/>
+
+  <!-- Clipped two-tone chrome + electric-cobalt S (zero protruding seams, mathematically exact) -->
+  <g clip-path="url(#sc-s-clip)">
+    <rect x="14" y="14" width="36" height="36" fill="url(#sc-upper)"/>
+    <polygon points="14,35 50,29 50,52 14,52" fill="url(#sc-lower)"/>
+  </g>
+</svg>

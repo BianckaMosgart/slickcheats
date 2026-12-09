@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <radialGradient id="sd-bg" cx="380" cy="240" r="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3560"/>
+      <stop offset="48%" stop-color="#0c1528"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <radialGradient id="sd-bloom" cx="512" cy="460" r="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#2563eb" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sd-ring" x1="140" y1="90" x2="884" y2="934" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#dbeafe" stop-opacity="0.88"/>
+      <stop offset="44%" stop-color="#3b82f6" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="sd-upper" x1="280" y1="220" x2="740" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#93c5fd"/>
+    </linearGradient>
+    <linearGradient id="sd-lower" x1="300" y1="440" x2="740" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="52%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+    <filter id="sd-shadow" x="180" y="180" width="664" height="664" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#020612" flood-opacity="0.72"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="16" flood-color="#3b82f6" flood-opacity="0.28"/>
+    </filter>
+    <!-- Exact 180-deg symmetric S monogram scaled cleanly to 1024x1024 -->
+    <clipPath id="sd-s-clip">
+      <path d="M744 248H387.2C308.8 248 264 294.4 264 369.6V398.4C264 470.4 308.8 513.6 390.4 529.6L614.4 569.6C641.6 574.4 651.2 587.2 651.2 609.6V627.2C651.2 651.2 636.8 664 608 664H326.4L280 776H636.8C715.2 776 760 729.6 760 654.4V625.6C760 553.6 715.2 510.4 633.6 494.4L409.6 454.4C382.4 449.6 372.8 436.8 372.8 414.4V396.8C372.8 372.8 387.2 360 416 360H697.6L744 248Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Circular obsidian studio medallion -->
+  <circle cx="512" cy="512" r="492" fill="url(#sd-bg)" stroke="url(#sd-ring)" stroke-width="24"/>
+  <circle cx="512" cy="512" r="478" fill="url(#sd-bloom)"/>
+  <!-- Subtle inner precision hair-ring -->
+  <circle cx="512" cy="512" r="446" stroke="#93c5fd" stroke-opacity="0.14" stroke-width="3"/>
+
+  <!-- Two-tone chrome + electric-cobalt S monogram -->
+  <g filter="url(#sd-shadow)">
+    <g clip-path="url(#sd-s-clip)">
+      <rect x="220" y="220" width="584" height="584" fill="url(#sd-upper)"/>
+      <polygon points="220,560 804,464 804,820 220,820" fill="url(#sd-lower)"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,53 @@
+{
+  "games": [
+    {
+      "n": "Fortnite",
+      "u": "/store/fortnite/",
+      "i": "/assets/products/fortnite-wide.png",
+      "s": "fortnite fn disconnect.wtf"
+    },
+    {
+      "n": "Rob Run",
+      "u": "/store/rob-run/",
+      "i": "/assets/products/robrun-wide.png",
+      "s": "rob run robrun steam extraction disconnect.wtf"
+    }
+  ],
+  "products": [
+    {
+      "n": "Disconnect.Wtf Fortnite",
+      "u": "/store/fortnite/disconnect-wtf/",
+      "i": "/assets/products/fortnite-wide.png",
+      "p": "€5.99",
+      "o": "",
+      "h": false,
+      "k": "Game software",
+      "s": "disconnect.wtf disconnect fortnite external undetected",
+      "t": "st-undetected",
+      "l": "Undetected"
+    },
+    {
+      "n": "Disconnect.Wtf Robrun",
+      "u": "/store/rob-run/disconnect-wtf-robrun/",
+      "i": "/assets/products/robrun-wide.png",
+      "p": "€5.99",
+      "o": "",
+      "h": false,
+      "k": "Game software",
+      "s": "disconnect.wtf robrun rob run steam external undetected",
+      "t": "st-undetected",
+      "l": "Undetected"
+    }
+  ],
+  "labels": {
+    "games": "Games",
+    "products": "Products",
+    "find": "Find your game",
+    "popular": "Popular games",
+    "collection": "Game collection",
+    "from": "From",
+    "noresults": "No results for",
+    "clear": "Clear search",
+    "soldout": "Sold out"
+  }
+}

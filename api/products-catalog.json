@@ -1,0 +1,62 @@
+{
+  "/store/fortnite/disconnect-wtf/": {
+    "route": "/store/fortnite/disconnect-wtf/",
+    "title": "Disconnect.Wtf Fortnite",
+    "game": "Fortnite",
+    "image": "/assets/products/fortnite-wide.png",
+    "currency": "EUR",
+    "variants": {
+      "fn-1d": {
+        "id": "fn-1d",
+        "label": "1 day",
+        "price": 5.99
+      },
+      "fn-7d": {
+        "id": "fn-7d",
+        "label": "7 days",
+        "price": 29.99
+      },
+      "fn-30d": {
+        "id": "fn-30d",
+        "label": "1 month",
+        "price": 49.99
+      },
+      "fn-life": {
+        "id": "fn-life",
+        "label": "Lifetime",
+        "price": 129.99
+      }
+    },
+    "addons": {}
+  },
+  "/store/rob-run/disconnect-wtf-robrun/": {
+    "route": "/store/rob-run/disconnect-wtf-robrun/",
+    "title": "Disconnect.Wtf Robrun",
+    "game": "Rob Run",
+    "image": "/assets/products/robrun-wide.png",
+    "currency": "EUR",
+    "variants": {
+      "rr-1d": {
+        "id": "rr-1d",
+        "label": "1 day",
+        "price": 5.99
+      },
+      "rr-7d": {
+        "id": "rr-7d",
+        "label": "7 days",
+        "price": 29.99
+      },
+      "rr-30d": {
+        "id": "rr-30d",
+        "label": "1 month",
+        "price": 49.99
+      },
+      "rr-life": {
+        "id": "rr-life",
+        "label": "Lifetime",
+        "price": 129.99
+      }
+    },
+    "addons": {}
+  }
+}

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0a0a0c" />
+  <title>Admin Panel — SlickCheats</title>
+  <link rel="shortcut icon" href="/assets/slick-logo.svg?v=1" />
+  <link rel="preload" href="/uploads/set_resources_6/6e2264fd945b7cfcd324d727be0a94ed_inter.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="/assets/admin.css?v=adm5" />
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet"/><link href="/assets/coreshop-v2.css?v=1" rel="stylesheet"/></head>
+<body>
+  <div class="adm-shell" id="adm-shell">
+    <!-- Collapsible Sidebar -->
+    <aside class="adm-sidebar" id="adm-sidebar">
+      <div class="adm-side-head">
+        <a href="/admin/" class="adm-brand" data-nav-path="/admin/" title="SlickCheats Admin">
+          <span class="adm-emblem" aria-hidden="true">
+            <img src="/assets/slick-logo.svg?v=1" alt="" style="width:100%;height:100%;display:block;border-radius:10px;" />
+          </span>
+          <span class="adm-brand-text"><strong>Slick</strong><span>Admin</span></span>
+        </a>
+        <button type="button" class="adm-icon-btn" id="adm-collapse-btn" title="Collapse sidebar" aria-label="Toggle sidebar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+      </div>
+
+      <nav class="adm-nav" id="adm-nav" aria-label="Admin sections">
+        <div class="adm-nav-group">Dashboard</div>
+        <a href="/admin/" class="adm-nav-item is-active" data-section="overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span>Overview</span>
+        </a>
+
+        <div class="adm-nav-group">Catalog &amp; Stock</div>
+        <a href="/admin/categories" class="adm-nav-item" data-section="categories">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Categories</span>
+        </a>
+        <a href="/admin/products" class="adm-nav-item" data-section="products">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/></svg>
+          <span>Products</span>
+        </a>
+        <a href="/admin/keys" class="adm-nav-item" data-section="keys">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="15" cy="9" r="4"/><path d="M12.2 11.8 4 20h3v-2h2v-2h2l1.2-1.2"/></svg>
+          <span>License Keys</span>
+          <span class="adm-nav-badge" id="nav-lowstock-badge" hidden>0</span>
+        </a>
+
+        <div class="adm-nav-group">Sales &amp; Users</div>
+        <a href="/admin/orders" class="adm-nav-item" data-section="orders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 3h14v18l-2.5-1.5L14 21l-2-1.5L10 21l-2.5-1.5L5 21V3Z"/><path d="M9 8h6M9 12h4"/></svg>
+          <span>Orders</span>
+        </a>
+        <a href="/admin/users" class="adm-nav-item" data-section="users">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M16 3.13a4 4 0 0 1 0 7.75M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          <span>Customers &amp; Roles</span>
+        </a>
+        <a href="/admin/coupons" class="adm-nav-item" data-section="coupons">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><circle cx="7" cy="7" r="1.2" fill="currentColor"/></svg>
+          <span>Coupons</span>
+        </a>
+        <a href="/admin/tickets" class="adm-nav-item" data-section="tickets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span>Support Tickets</span>
+          <span class="adm-nav-badge" id="nav-tickets-badge" hidden>0</span>
+        </a>
+
+        <div class="adm-nav-group">System</div>
+        <a href="/admin/settings" class="adm-nav-item" data-section="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span>Settings &amp; Webhooks</span>
+        </a>
+        <a href="/admin/api" class="adm-nav-item" data-section="api">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span>Developer API</span>
+        </a>
+        <a href="/admin/audit" class="adm-nav-item" data-section="audit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2 3 7v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V7l-9-5Z"/><path d="M12 8v4l2.5 2.5"/></svg>
+          <span>Audit Logs</span>
+        </a>
+      </nav>
+
+      <div class="adm-side-foot">
+        <a href="/" class="adm-foot-link">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5m5-5-5 5 5 5"/></svg>
+          <span>Back to Store</span>
+        </a>
+        <div class="adm-me" id="adm-me-box">
+          <span class="adm-me-av" id="adm-me-av">A</span>
+          <div class="adm-me-meta">
+            <strong id="adm-me-name">Loading...</strong>
+            <small id="adm-me-role">ADMIN</small>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div class="adm-backdrop" id="adm-backdrop"></div>
+
+    <!-- Main Workspace -->
+    <div class="adm-main">
+      <header class="adm-topbar">
+        <div class="adm-topbar-left">
+          <button type="button" class="adm-icon-btn adm-mobile-only" id="adm-mobile-menu" aria-label="Open menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div>
+            <h1 class="adm-page-title" id="adm-page-title">Overview</h1>
+            <p class="adm-page-sub" id="adm-page-sub">Real-time store analytics, inventory &amp; audit trail</p>
+          </div>
+        </div>
+        <div class="adm-topbar-right">
+          <button type="button" class="adm-btn adm-btn-ghost" id="adm-refresh-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Refresh</span>
+          </button>
+          <a href="/account/" class="adm-btn adm-btn-ghost">My Account</a>
+          <button type="button" class="adm-btn adm-btn-danger-ghost" id="adm-signout-btn">Sign out</button>
+        </div>
+      </header>
+
+      <!-- Schema warning banner if admin_schema.sql hasn't been executed yet -->
+      <div class="adm-banner" id="adm-schema-banner" hidden>
+        <div>
+          <strong>Database migration needed:</strong> Run <code>supabase/admin_schema.sql</code> in your Supabase SQL Editor to activate Categories, Products, Key Pool, Coupons, Settings, API Keys, and Audit Logs.
+        </div>
+      </div>
+
+      <!-- Seed Catalog Banner if categories table is empty -->
+      <div class="adm-banner is-info" id="adm-seed-banner" hidden>
+        <div>
+          <strong>Catalog tables are empty.</strong> Import all 17 existing SlickCheats categories, 63 products, and pricing tiers directly into Supabase Postgres in one click.
+        </div>
+        <button type="button" class="adm-btn adm-btn-primary" id="adm-seed-btn">Import 63 Products →</button>
+      </div>
+
+      <main class="adm-content" id="adm-content">
+        <div class="adm-loading">Loading SlickCheats Admin...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Reusable Modal Host -->
+  <div class="adm-modal-backdrop" id="adm-modal-backdrop">
+    <div class="adm-modal" id="adm-modal" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="adm-toasts" id="adm-toasts"></div>
+
+  <script src="/assets/admin.js?v=adm8" defer></script>
+</body>
+</html>
