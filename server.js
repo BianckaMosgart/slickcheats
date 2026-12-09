@@ -1837,9 +1837,25 @@ async function handleRequest(req, res) {
             }));
           }
 
+          if (check.paymentState === 'underpaid') {
+            await orderStore.updateCryptoProgress(ord.orderId, { txHash: check.txHash, confirmations: check.confirmations || 0 });
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify({
+              ok: true,
+              status: 'underpaid',
+              orderStatus: ord.status,
+              txHash: check.txHash,
+              receivedAmount: check.receivedAmount,
+              expectedAmount: ord.crypto.expectedAmount,
+              message: `Underpayment detected: received ${check.receivedAmount} ${ord.crypto.coin}, expected ${ord.crypto.expectedAmount} ${ord.crypto.coin} (short by ${check.shortfall} ${ord.crypto.coin}). Open a ticket with your TX hash so staff can assist.`,
+            }));
+          }
+
           await orderStore.updateCryptoProgress(ord.orderId, { txHash: check.txHash, confirmations: check.confirmations || 0 });
           if (check.confirmed) {
-            const noteStr = `Verified on-chain (${ord.crypto.network}, ${check.confirmations} confirmations)`;
+            const noteStr = check.paymentState === 'overpaid'
+              ? `Verified on-chain (${ord.crypto.network}, ${check.confirmations} confs, overpaid by ${check.overpayment} ${ord.crypto.coin})`
+              : `Verified on-chain (${ord.crypto.network}, ${check.confirmations} confirmations)`;
             const fulfillment = await finalizePaidOrder(ord.orderId, {
               actor: 'blockchain-verifier',
               source: `blockchain:${ord.crypto.coin}`,
@@ -2789,10 +2805,52 @@ const server = http.createServer((req, res) => {
   });
 });
 
+let cryptoPollBusy = false;
+async function pollPendingCryptoInvoices() {
+  if (cryptoPollBusy) return;
+  cryptoPollBusy = true;
+  try {
+    const pending = await orderStore.listPendingCryptoOrders(20);
+    for (const ord of pending) {
+      if (!ord.crypto || !ord.crypto.address || !ord.crypto.expectedAmount) continue;
+      const check = await cryptoPay.checkBlockchainPayment(
+        {
+          coin: ord.crypto.coin,
+          address: ord.crypto.address,
+          expectedAmount: ord.crypto.expectedAmount,
+          createdAt: ord.createdAt,
+        },
+        { isTxHashUsed: (h) => orderStore.isTxHashUsed(h, ord.orderId) }
+      );
+      if (!check.found) continue;
+      await orderStore.updateCryptoProgress(ord.orderId, { txHash: check.txHash, confirmations: check.confirmations || 0 });
+      if (check.confirmed && check.paymentState !== 'underpaid') {
+        const noteStr = check.paymentState === 'overpaid'
+          ? `Background verified (${ord.crypto.network}, ${check.confirmations} confs, overpaid by ${check.overpayment} ${ord.crypto.coin})`
+          : `Background verified (${ord.crypto.network}, ${check.confirmations} confirmations)`;
+        await finalizePaidOrder(ord.orderId, {
+          actor: 'blockchain-poller',
+          source: `blockchain:${ord.crypto.coin}`,
+          txHash: check.txHash,
+          coin: ord.crypto.coin,
+          amountReceived: check.receivedAmount,
+          note: noteStr,
+        });
+      }
+    }
+  } catch (err) {
+    console.error('[Crypto poller]', err && (err.code || err.message || err.name));
+  } finally {
+    cryptoPollBusy = false;
+  }
+}
+
 const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
 Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), refreshCatalog({ fresh: true })]).then(() => {
   server.listen(PORT, host, () => {
     console.log(`SlickCheats listening on ${host}:${PORT}`);
+    const pollTimer = setInterval(pollPendingCryptoInvoices, 20_000);
+    pollTimer.unref?.();
   });
 }).catch((error) => {
   console.error('[Startup] Supabase connection or shop_runtime migration unavailable:', error.code || error.name);
