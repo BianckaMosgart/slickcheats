@@ -426,10 +426,10 @@
 }
 .cs-input-wrap.is-valid .cs-valid-check { display: grid; }
 
-/* Payment Grid — Clean 3-Column Card + Crypto + Account Balance */
+/* Payment Grid — Clean 2-Column Card + Crypto */
 .cs-pay-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .cs-pay-opt {

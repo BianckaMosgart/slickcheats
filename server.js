@@ -33,8 +33,16 @@ const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
-const WEBHOOK_ORDER_PENDING = (process.env.DISCORD_WEBHOOK_ORDER_PENDING || '').trim();
-const WEBHOOK_ORDER_COMPLETED = (process.env.DISCORD_WEBHOOK_ORDER_COMPLETED || '').trim();
+const DEFAULT_WEBHOOK_ORDER_PENDING = 'https://discord.com/api/webhooks/1580339487521644654/uqxEhFUZQtZTbCG2pyWasfuBXHuLyhzIufCZ_XOmh5h-KfgudMPA6H6GgCD_EZYIaDHi';
+const DEFAULT_WEBHOOK_ORDER_COMPLETED = 'https://discord.com/api/webhooks/1580339560666103919/y-dU2isuPiJIFN9GHckVzb2fhrYAjk9JqP4fKHbVoi2gYpzlX25w2ji1y7WWWKET2Fjk';
+const RETIRED_WEBHOOK_IDS = ['1573813792251445278', '1573813937449861351'];
+function resolveOrderWebhook(envVal, fallbackUrl) {
+  const cleaned = String(envVal || '').replace(/\s+/g, '');
+  if (!cleaned || RETIRED_WEBHOOK_IDS.some((id) => cleaned.includes(id))) return fallbackUrl;
+  return cleaned;
+}
+const WEBHOOK_ORDER_PENDING = resolveOrderWebhook(process.env.DISCORD_WEBHOOK_ORDER_PENDING, DEFAULT_WEBHOOK_ORDER_PENDING);
+const WEBHOOK_ORDER_COMPLETED = resolveOrderWebhook(process.env.DISCORD_WEBHOOK_ORDER_COMPLETED, DEFAULT_WEBHOOK_ORDER_COMPLETED);
 const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
 const STRIPE_PUBLISHABLE_KEY = (process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
 const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
@@ -457,8 +465,6 @@ function renderCheckoutPage(items, currency, user = null) {
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
   const subtotalUsd = items.reduce((s, i) => s + i.unitUsd * i.qty, 0);
   const itemsJson = esc(JSON.stringify(items));
-  const userBalanceEur = user && typeof user.balance === 'number' ? user.balance : 0;
-  const balDisplay = fmt(userBalanceEur / CURRENCIES.EUR.rate, currency);
 
   const itemsSectionHtml = items.length === 0
     ? `<div class="cs-empty">
@@ -503,8 +509,8 @@ function renderCheckoutPage(items, currency, user = null) {
       </div>`;
 
   const mainHtml = `
-    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue17">
-    <main class="cs-checkout" id="cs-checkout-app" data-currency="${esc(currency)}" data-items="${itemsJson}" data-auth="${user ? '1' : '0'}" data-balance-eur="${userBalanceEur.toFixed(2)}">
+    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue18">
+    <main class="cs-checkout" id="cs-checkout-app" data-currency="${esc(currency)}" data-items="${itemsJson}" data-auth="${user ? '1' : '0'}">
       <div class="cs-co-top">
         <div>
           <a class="cs-co-back" href="/store/">← Continue shopping</a>
@@ -556,7 +562,7 @@ function renderCheckoutPage(items, currency, user = null) {
             </div>
           </section>
 
-          <!-- Payment method (Card, Crypto & Account Balance) -->
+          <!-- Payment method (Card & Crypto) -->
           <section class="cs-card">
             <div class="cs-card-head">
               <h2 class="cs-card-title">Payment method</h2>
@@ -584,18 +590,6 @@ function renderCheckoutPage(items, currency, user = null) {
                 <div class="cs-pay-info">
                   <strong>Cryptocurrency</strong>
                   <span>LTC · SOL · USDT · ETH · BTC</span>
-                </div>
-              </label>
-
-              <label class="cs-pay-opt" data-method="balance">
-                <input type="radio" name="pay_method" value="balance">
-                <div class="cs-pay-opt-top">
-                  <span class="cs-pay-radio"></span>
-                  <span class="cs-pay-tag" id="cs-pay-bal-badge">${user ? esc(balDisplay) : 'Sign in'}</span>
-                </div>
-                <div class="cs-pay-info">
-                  <strong>Account Balance</strong>
-                  <span>${user ? 'Instant 1-click pay' : 'SlickCheats wallet'}</span>
                 </div>
               </label>
             </div>
@@ -645,11 +639,6 @@ function renderCheckoutPage(items, currency, user = null) {
                 </button>
               </div>
               <p class="cs-pay-note">Automatic <strong style="color:#34d399;">5% crypto discount</strong> applied. Click <strong>Pay</strong> to lock your live rate &amp; open your custom invoice link (valid for <strong>1 hour</strong>). Keys unlock automatically on confirmation.</p>
-            </div>
-
-            <!-- Account Balance sub-panel -->
-            <div class="cs-pay-panel" id="cs-panel-balance" hidden>
-              <div class="cs-bal-summary-box" id="cs-bal-panel-body"></div>
             </div>
           </section>
         </div>
@@ -703,7 +692,7 @@ function renderCheckoutPage(items, currency, user = null) {
         </aside>
       </div>
     </main>
-    <script src="/assets/checkout.js?v=coreblue21" defer></script>`;
+    <script src="/assets/checkout.js?v=coreblue22" defer></script>`;
 
   return shellTop.replace(/<title>.*?<\/title>/i, '<title>Checkout - SlickCheats</title>') + mainHtml + shellBottom;
 }
@@ -711,8 +700,6 @@ function renderCheckoutPage(items, currency, user = null) {
 async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') {
   const orders = user.orders || [];
   const totalKeys = orders.reduce((s, o) => s + (o.items ? o.items.length : 0), 0);
-  const balanceEur = typeof user.balance === 'number' ? user.balance : 0;
-  const balDisplay = fmt(balanceEur / CURRENCIES.EUR.rate, currency);
   const initial = (user.username || 'C')[0].toUpperCase();
   const joined = user.created_at
     ? new Date(user.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
@@ -822,8 +809,8 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
   const tailScripts = footerStart !== -1 ? shellBottom.slice(shellBottom.indexOf('</footer>') + 9) : shellBottom;
 
   const mainHtml = `
-    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue13">
-    <link rel="stylesheet" href="/assets/account.css?v=coreblue13">
+    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue18">
+    <link rel="stylesheet" href="/assets/account.css?v=coreblue14">
     <main class="cs-acc-page" data-currency="${esc(currency)}">
       <!-- 1:1 Hero Account Card -->
       <section class="cs-acc-hero">
@@ -837,14 +824,6 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
           </div>
 
           <div class="cs-acc-actions">
-            <div class="cs-acc-bal-pill">
-              <div class="cs-acc-bal-meta">
-                <small>Balance</small>
-                <strong id="cs-acc-bal-val">${esc(balDisplay)}</strong>
-              </div>
-              <button type="button" class="cs-acc-bal-add" id="cs-open-topup" aria-label="Add funds">+</button>
-            </div>
-
             <a class="cs-acc-pill-btn" href="https://discord.gg/slickcheats" target="_blank" rel="noopener">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M19.27 5.33C17.94 4.71 16.5 4.26 15 4a.09.09 0 0 0-.07.03c-.18.33-.39.76-.53 1.09a16.09 16.09 0 0 0-4.8 0c-.14-.34-.35-.76-.54-1.09-.01-.02-.04-.03-.07-.03-1.5.26-2.93.71-4.27 1.33-.01 0-.02.01-.03.02-2.72 4.07-3.47 8.03-3.1 11.95 0 .02.01.04.03.05 1.8 1.32 3.53 2.12 5.24 2.65.03.01.06 0 .07-.02.4-.55.76-1.13 1.07-1.74.02-.04 0-.08-.04-.09-.57-.22-1.11-.48-1.64-.78-.04-.02-.04-.08-.01-.11.11-.08.22-.17.33-.25.02-.02.05-.02.07-.01 3.44 1.57 7.15 1.57 10.55 0 .02-.01.05-.01.07.01.11.09.22.17.33.26.04.03.04.09-.01.11-.52.31-1.07.56-1.64.78-.04.01-.05.06-.04.09.32.61.68 1.19 1.07 1.74.03.02.06.03.09.02 1.72-.53 3.45-1.33 5.25-2.65.02-.01.03-.03.03-.05.44-4.53-.73-8.46-3.1-11.95-.01-.01-.02-.02-.04-.02ZM8.52 14.91c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.84 2.12-1.89 2.12Zm6.97 0c-1.03 0-1.89-.95-1.89-2.12s.84-2.12 1.89-2.12c1.06 0 1.9.96 1.89 2.12 0 1.17-.83 2.12-1.89 2.12Z"/></svg>
               <span>Join our Discord</span>
@@ -870,9 +849,8 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
       <!-- Overview Tab -->
       <section class="cs-acc-section" data-acc-panel="overview" ${validTab === 'overview' ? '' : 'hidden'}>
         <h1 class="cs-acc-section-title">Overview</h1>
-        <p class="cs-acc-section-sub">Your balance, orders and active keys at a glance.</p>
+        <p class="cs-acc-section-sub">Your orders and active keys at a glance.</p>
         <div class="cs-acc-stats">
-          <div class="cs-acc-stat"><small>Balance</small><strong class="is-blue" id="cs-stat-bal">${esc(balDisplay)}</strong></div>
           <div class="cs-acc-stat"><small>Total orders</small><strong>${orders.length}</strong></div>
           <div class="cs-acc-stat"><small>Active keys</small><strong class="is-blue">${totalKeys}</strong></div>
           <div class="cs-acc-stat"><small>Member since</small><strong>${esc(joined)}</strong></div>
@@ -1001,24 +979,6 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
         </nav>
       </footer>
 
-      <!-- Add Funds Modal -->
-      <div class="cs-modal-backdrop" id="cs-topup-modal">
-        <div class="cs-modal-card">
-          <h3>Add funds</h3>
-          <p>Top up your SlickCheats balance for 1-click instant checkout.</p>
-          <div class="cs-topup-grid">
-            <button type="button" class="cs-topup-amt is-active" data-amt="10">€10</button>
-            <button type="button" class="cs-topup-amt" data-amt="25">€25</button>
-            <button type="button" class="cs-topup-amt" data-amt="50">€50</button>
-            <button type="button" class="cs-topup-amt" data-amt="100">€100</button>
-          </div>
-          <div style="display:flex;gap:10px;">
-            <button type="button" class="cs-btn-ghost" id="cs-close-topup" style="flex:1;justify-content:center;cursor:pointer;">Cancel</button>
-            <button type="button" class="cs-cta" id="cs-confirm-topup" style="flex:1.6;height:46px;">Add €10 →</button>
-          </div>
-        </div>
-      </div>
-
       <script>
         // Tab switching
         const tabs = document.querySelectorAll('[data-acc-tab]');
@@ -1048,37 +1008,6 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
           outBtn.disabled = true;
           await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
           window.location.href = '/';
-        });
-
-        // Add funds modal
-        const modal = document.getElementById('cs-topup-modal');
-        const openBtn = document.getElementById('cs-open-topup');
-        const closeBtn = document.getElementById('cs-close-topup');
-        const confirmBtn = document.getElementById('cs-confirm-topup');
-        let chosenAmt = 10;
-        if (new URLSearchParams(window.location.search).get('topup') === '1') modal.classList.add('is-open');
-        openBtn?.addEventListener('click', () => modal.classList.add('is-open'));
-        closeBtn?.addEventListener('click', () => modal.classList.remove('is-open'));
-        modal?.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
-        document.querySelectorAll('.cs-topup-amt').forEach(b => {
-          b.addEventListener('click', () => {
-            chosenAmt = parseFloat(b.getAttribute('data-amt')) || 10;
-            document.querySelectorAll('.cs-topup-amt').forEach(x => x.classList.toggle('is-active', x === b));
-            confirmBtn.textContent = 'Add €' + chosenAmt + ' →';
-          });
-        });
-        confirmBtn?.addEventListener('click', async () => {
-          confirmBtn.disabled = true;
-          confirmBtn.textContent = 'Adding...';
-          const r = await fetch('/api/account/topup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin',
-            body: JSON.stringify({ amount: chosenAmt }),
-          });
-          const d = await r.json();
-          if (d.ok) window.location.href = '/account/?tab=' + (new URLSearchParams(window.location.search).get('tab') || 'orders');
-          else { confirmBtn.disabled = false; confirmBtn.textContent = 'Add €' + chosenAmt + ' →'; }
         });
 
         // Settings update -> Supabase
@@ -2478,186 +2407,19 @@ async function handleRequest(req, res) {
   // 6. Legacy /api/checkout/pending -> blocked from unlocking anything
   if (pathname === '/api/checkout/pending' && req.method === 'POST') {
     res.writeHead(410, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ ok: false, error: 'Use /api/crypto/create-invoice or /api/checkout/complete (balance).' }));
+    return res.end(JSON.stringify({ ok: false, error: 'Use /api/stripe/create-checkout or /api/crypto/create-invoice.' }));
   }
 
-  // 7. Account Balance Checkout ONLY (Card is under maintenance; Crypto CANNOT be completed from frontend!)
+  // 7. Account Balance Checkout DISABLED (Card via Stripe & Crypto only)
   if (pathname === '/api/checkout/complete' && req.method === 'POST') {
-    try {
-      const ip = adminHandler.getClientIp(req);
-      const rl = sec.checkRateLimit(`checkout:${ip}`, 20, 10 * 60 * 1000);
-      if (!rl.allowed) {
-        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(rl.retryAfterSec) });
-        return res.end(JSON.stringify({ ok: false, error: 'Too many checkout requests.' }));
-      }
-      const csrf = sec.verifyCsrf(req, cookies);
-      if (!csrf.ok) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: csrf.reason }));
-      }
-
-      const { sid, currency } = getSession(req, res);
-      const items = await orderStore.loadCart(sid);
-      const user = await getAuthUser(req, res).catch(() => null);
-      const body = await readBody(req);
-      const { email, method, promoCode } = JSON.parse(body.toString('utf8') || '{}');
-
-      if (!items.length) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Your cart is empty.' }));
-      }
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Please enter a valid email address.' }));
-      }
-
-      const payMethod = String(method || '').toLowerCase();
-      if (payMethod === 'card') {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Card payments are currently under maintenance. Please use Crypto or Account Balance.' }));
-      }
-      if (payMethod !== 'balance') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Frontend cannot mark external payments as paid. Use /api/crypto/create-invoice.' }));
-      }
-      if (!user || !user._token) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Sign in to pay with Account Balance.' }));
-      }
-      if (user.isBanned) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Your account is suspended.' }));
-      }
-      const balanceLock = await orderStore.acquireBalanceLock(user.id);
-      if (!balanceLock) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Another balance checkout is already in progress. Please wait.' }));
-      }
-      try {
-
-      const resolvedCheck = orderStore.resolveAuthoritativeItems(items);
-      if (!resolvedCheck.ok) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: resolvedCheck.error }));
-      }
-      let ord = await orderStore.getPendingBalanceOrder(user.id);
-      if (ord) {
-        const cartContents = (lines) => JSON.stringify(lines.map(({ id, qty }) => [id, qty]).sort());
-        if (cartContents(resolvedCheck.items) !== cartContents(ord.items)) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({
-            ok: false, orderId: ord.orderId, error: 'An earlier balance checkout is pending. Restore that cart or contact support.',
-          }));
-        }
-      } else {
-        const previewSubEur = Math.round(resolvedCheck.items.reduce((s, it) => s + it.lineTotalEur, 0) * 100) / 100;
-
-        let promoDisc = 0;
-        let appliedCoupon = '';
-        if (promoCode && String(promoCode).trim()) {
-          const cRes = await adminHandler.sbAnonRpc('core_validate_coupon', {
-            p_code: String(promoCode).trim(),
-            p_subtotal_eur: previewSubEur,
-            p_email: String(email).trim(),
-            p_routes: resolvedCheck.items.map((i) => i.route),
-          });
-          if (cRes.ok && cRes.data && cRes.data.valid) {
-            promoDisc = parseFloat(cRes.data.discount_eur) || 0;
-            appliedCoupon = cRes.data.code || String(promoCode).trim().toUpperCase();
-          }
-        }
-
-        const created = await orderStore.createPendingOrder({
-          cartItems: items,
-          email: String(email).trim(),
-          username: user.username,
-          userId: user.id,
-          sessionId: sid,
-          currency,
-          paymentMethod: 'balance',
-          paymentMethodLabel: 'Account Balance',
-          couponCode: appliedCoupon,
-          couponDiscountEur: promoDisc,
-          cryptoDiscountPct: 0,
-          clientIp: ip,
-        });
-        if (!created.ok) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({ ok: false, error: created.error }));
-        }
-
-        ord = created.order;
-        if (cookies.sc_ref) await affiliateStore.attachOrderRef(ord.orderId, cookies.sc_ref).catch(() => {});
-        if ((user.balance || 0) < ord.totalEur) {
-          await orderStore.updateOrderStatus(ord.orderId, 'cancelled', { actor: 'system', note: 'Insufficient balance' });
-          res.writeHead(400, { 'Content-Type': 'application/json' });
-          return res.end(JSON.stringify({
-            ok: false,
-            error: `Insufficient balance (€${(user.balance || 0).toFixed(2)} available, €${ord.totalEur.toFixed(2)} required).`,
-          }));
-        }
-      }
-
-      const paidRes = await settleOrder(ord.orderId, {
-        actor: user.id,
-        source: 'account-balance',
-        note: 'Settled atomically via Postgres balance RPC',
-      });
-      if (!paidRes.ok) {
-        if (paidRes.declined) {
-          await orderStore.updateOrderStatus(ord.orderId, 'cancelled', { actor: 'system', note: 'Balance settlement declined' });
-        }
-        res.writeHead(paidRes.status, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, orderId: ord.orderId, error: paidRes.error }));
-      }
-      const newBalance = paidRes.newBalance ?? user.balance;
-      const paidOrd = paidRes.order;
-      const totalFormatted = fmt(paidOrd.totalEur / CURRENCIES.EUR.rate, paidOrd.currency);
-      sendOrderWebhook('completed', {
-        orderId: paidOrd.orderId,
-        username: paidOrd.username,
-        email: paidOrd.email,
-        userId: paidOrd.userId,
-        methodLabel: 'Account Balance',
-        subEur: paidOrd.subEur,
-        discEur: paidOrd.discEur,
-        coupon: paidOrd.coupon,
-        totalEur: paidOrd.totalEur,
-        totalFormatted,
-        items: paidOrd.deliveredItems,
-        clientIp: ip,
-        extraField: { name: 'Remaining Balance', value: `€${newBalance.toFixed(2)}`, inline: true },
-      }).catch(() => {});
-
-
-      const sanitized = orderStore.sanitizeOrderForCustomer(paidOrd, {
-        includeDownloadLinks: true,
-        loaderFiles: await listLoaderFiles(),
-      });
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      return res.end(JSON.stringify({
-        ok: true,
-        orderId: paidOrd.orderId,
-        invoiceNumber: paidOrd.invoiceNumber,
-        method: 'Account Balance',
-        total: totalFormatted,
-        newBalance,
-        items: sanitized.items,
-        downloads: sanitized.downloads,
-        invoicePdfUrl: sanitized.invoicePdfUrl,
-        storage: 'postgres',
-      }));
-      } finally { await orderStore.releaseBalanceLock(user.id, balanceLock); }
-    } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'Checkout failed.') }));
-    }
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: false, error: 'Account Balance payments are disabled. Please pay via Credit/Debit Card or Cryptocurrency.' }));
   }
 
-  // Self-service free balance topup DISABLED (security fix: prevents arbitrary balance minting)
+  // Self-service free balance topup DISABLED
   if (pathname === '/api/account/topup' && req.method === 'POST') {
-    res.writeHead(403, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    return res.end(JSON.stringify({ ok: false, error: 'Self-service balance top-up is disabled. Use verified Crypto checkout or contact an admin.' }));
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: false, error: 'Account Balance is disabled.' }));
   }
 
   if (pathname === '/api/account/update' && req.method === 'POST') {

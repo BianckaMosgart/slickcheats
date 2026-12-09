@@ -509,14 +509,6 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a8a91" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
             </a>
 
-            <div class="cs-um-bal">
-              <div>
-                <small>Balance</small>
-                <strong>${balFmt}</strong>
-              </div>
-              <a class="cs-um-add" href="/account/?topup=1">+ Add funds</a>
-            </div>
-
             <a class="cs-um-row-btn" href="/account/">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="2" stroke="#dcdcdf"/><rect x="14" y="3" width="7" height="7" rx="2" stroke="#4da3ff"/><rect x="3" y="14" width="7" height="7" rx="2" stroke="#dcdcdf"/><rect x="14" y="14" width="7" height="7" rx="2" stroke="#4da3ff"/></svg>
               <span>My Account</span>
@@ -1007,7 +999,7 @@
                 <option value="Setup / Loader Help">Setup / Loader Help</option>
                 <option value="Order / Delivery">Order / Delivery</option>
                 <option value="License Key / HWID">License Key / HWID</option>
-                <option value="Billing / Balance">Billing / Balance</option>
+                <option value="Billing / Payments">Billing / Payments</option>
                 <option value="Other">Other</option>
               </select>
             </div>

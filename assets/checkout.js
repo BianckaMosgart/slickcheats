@@ -39,7 +39,6 @@
     method: 'crypto',
     coin: 'LTC',
     isAuth: root.dataset.auth === '1',
-    balanceEur: parseFloat(root.dataset.balanceEur || '0') || 0,
   };
 
   const fmt = (usd) => {
@@ -50,39 +49,6 @@
   };
 
   const getSubtotalUsd = () => state.items.reduce((s, it) => s + it.unitUsd * it.qty, 0);
-
-  const renderBalancePanel = (totalUsd) => {
-    const body = document.getElementById('cs-bal-panel-body');
-    if (!body) return true;
-    const totalEur = Math.round(totalUsd * CURRENCIES.EUR.rate * 100) / 100;
-    const balUsd = state.balanceEur / CURRENCIES.EUR.rate;
-
-    if (!state.isAuth) {
-      body.innerHTML = `
-        <div class="cs-bal-alert">
-          <span>Sign in to your SlickCheats account to pay with wallet balance.</span>
-          <a href="/login/?next=/store/cart/">Sign in →</a>
-        </div>`;
-      return false;
-    }
-
-    const enough = state.balanceEur >= totalEur - 0.001;
-    const remainingEur = Math.max(0, state.balanceEur - totalEur);
-    const shortfallEur = Math.max(0, totalEur - state.balanceEur);
-
-    body.innerHTML = `
-      <div class="cs-bal-summary-row"><span>Available balance</span><strong class="is-blue">${fmt(balUsd)}</strong></div>
-      <div class="cs-bal-summary-row"><span>Order total</span><strong>${fmt(totalUsd)}</strong></div>
-      <div class="cs-bal-summary-row" style="padding-top:8px;border-top:1px solid rgba(255,255,255,.07);">
-        <span>${enough ? 'Remaining after purchase' : 'Shortfall'}</span>
-        <strong class="${enough ? '' : 'is-err'}">${fmt((enough ? remainingEur : shortfallEur) / CURRENCIES.EUR.rate)}</strong>
-      </div>
-      ${enough
-        ? `<div class="cs-bal-alert is-ok"><span>● Ready for instant 1-click balance payment — zero card entry needed.</span></div>`
-        : `<div class="cs-bal-alert"><span>Not enough balance for this order. Top up to pay with wallet.</span><a href="/account/?topup=1">+ Add funds</a></div>`
-      }`;
-    return enough;
-  };
 
   const recalcTotals = () => {
     const sub = getSubtotalUsd();
@@ -124,16 +90,11 @@
       }
     }
 
-    const balOk = renderBalancePanel(total);
-
     if (payBtn) {
-      const blockedByBal = state.method === 'balance' && !balOk;
-      payBtn.disabled = state.items.length === 0 || blockedByBal;
+      payBtn.disabled = state.items.length === 0;
       const lbl = payBtn.querySelector('.cs-cta-label');
       if (lbl) {
         if (!state.items.length) lbl.textContent = 'Add an item to checkout';
-        else if (blockedByBal) lbl.textContent = state.isAuth ? 'Insufficient balance — Add funds' : 'Sign in to pay with balance';
-        else if (state.method === 'balance') lbl.textContent = `Pay ${fmt(total)} with Balance`;
         else if (state.method === 'card') lbl.textContent = `Pay ${fmt(total)} with Card (Stripe)`;
         else lbl.textContent = `Pay ${fmt(total)} — Instant delivery`;
       }
@@ -187,16 +148,15 @@
     }
   });
 
-  // Payment method selector (Card, Crypto & Account Balance)
+  // Payment method selector (Card & Crypto)
   const payOpts = root.querySelectorAll('.cs-pay-opt');
   const panels = {
     card: document.getElementById('cs-panel-card'),
     crypto: document.getElementById('cs-panel-crypto'),
-    balance: document.getElementById('cs-panel-balance'),
   };
 
   const selectMethod = (method) => {
-    state.method = ['card', 'crypto', 'balance'].includes(method) ? method : 'crypto';
+    state.method = ['card', 'crypto'].includes(method) ? method : 'crypto';
     payOpts.forEach((opt) => {
       const m = opt.getAttribute('data-method');
       const isSel = m === state.method;
@@ -206,7 +166,6 @@
     });
     if (panels.card) panels.card.hidden = state.method !== 'card';
     if (panels.crypto) panels.crypto.hidden = state.method !== 'crypto';
-    if (panels.balance) panels.balance.hidden = state.method !== 'balance';
     recalcTotals();
   };
 
@@ -416,9 +375,7 @@
       if (lbl) {
         lbl.textContent = state.method === 'crypto'
           ? `Creating ${state.coin} invoice...`
-          : (state.method === 'card'
-            ? 'Opening secure Stripe Checkout...'
-            : (state.method === 'balance' ? 'Deducting balance & issuing keys...' : 'Confirming payment & generating keys...'));
+          : 'Opening secure Stripe Checkout...';
       }
 
       const renderDeliveredVault = (resultObj) => {
@@ -443,14 +400,11 @@
 
         const hostEl = document.getElementById('cs-co-grid') || document.getElementById('cs-crypto-invoice-view');
         if (hostEl) {
-          const balNote = state.method === 'balance'
-            ? ` Remaining balance: <strong style="color:#4da3ff;">${fmt((resultObj.newBalance || 0) / CURRENCIES.EUR.rate)}</strong>.`
-            : '';
           hostEl.outerHTML = `
             <section class="cs-success">
               <div class="cs-success-badge">● Payment confirmed (${esc(resultObj.method)}) · Order #${esc(orderId)}</div>
               <h2>Delivered. You're ready to launch.</h2>
-              <p class="cs-success-sub">Your license keys are saved to your account and sent to <strong style="color:#f4f3ef;">${esc(email)}</strong>.${balNote}</p>
+              <p class="cs-success-sub">Your license keys are saved to your account and sent to <strong style="color:#f4f3ef;">${esc(email)}</strong>.</p>
               <div class="cs-key-list">${keysHtml}</div>
               <div class="cs-success-actions">
                 <a href="/account/?tab=keys" class="cs-btn-ghost">Open my keys</a>
@@ -635,42 +589,12 @@
         }
       }
 
-      let result;
-      try {
-        const resp = await fetch('/api/checkout/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() },
-          credentials: 'same-origin',
-          body: JSON.stringify({
-            email,
-            method: state.method,
-            coin: state.coin,
-            promoCode: state.promoCode || '',
-          }),
-        });
-        result = await resp.json();
-        if (!resp.ok || !result.ok) {
-          if (emailHint) {
-            emailHint.textContent = result.error || 'Checkout failed.';
-            emailHint.classList.add('is-err');
-          }
-          payBtn.disabled = false;
-          recalcTotals();
-          return;
-        }
-      } catch {
-        payBtn.disabled = false;
-        recalcTotals();
-        return;
+      if (emailHint) {
+        emailHint.textContent = 'Please select Card or Cryptocurrency to continue.';
+        emailHint.classList.add('is-err');
       }
-
-      renderDeliveredVault(result);
-      return;
-
-      document.querySelectorAll('[data-cart-count]').forEach((b) => {
-        b.textContent = '';
-        b.hidden = true;
-      });
+      payBtn.disabled = false;
+      recalcTotals();
     });
   }
 

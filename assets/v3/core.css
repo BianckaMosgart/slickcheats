@@ -2594,25 +2594,25 @@ button { cursor: pointer; }
    17. COMPACT GAMES SHORTCUT SECTION (HOMEPAGE)
    -------------------------------------------------------------------------- */
 .v3-games-compact {
-  padding: 24px 0 !important;
+  padding: 42px 0 !important;
 }
 .v3-games-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 .v3-games-label {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
 }
 .v3-games-all {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--accent-hi);
   text-decoration: none;
@@ -2624,15 +2624,16 @@ button { cursor: pointer; }
 .v3-games-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 18px;
 }
 .v3-game-short {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: 224px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 12px 16px 12px 12px;
-  border-radius: 16px;
+  gap: 24px;
+  min-height: 178px;
+  padding: 20px 26px 20px 20px;
+  border-radius: 20px;
   text-decoration: none;
   color: var(--text);
   transition: border-color 0.25s var(--ease), background 0.25s var(--ease);
@@ -2641,25 +2642,25 @@ button { cursor: pointer; }
   border-color: rgba(255, 255, 255, 0.16);
 }
 .v3-game-short-img {
-  width: 112px;
-  height: 70px;
-  border-radius: 11px;
+  width: 224px;
+  height: 138px;
+  border-radius: 14px;
   object-fit: cover;
   display: block;
   background: #080c14;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .v3-game-short-info {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
 }
 .v3-game-short-info strong {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
@@ -2670,7 +2671,7 @@ button { cursor: pointer; }
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  font-size: 13px;
+  font-size: 14.5px;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
@@ -2696,10 +2697,10 @@ button { cursor: pointer; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 9px;
-  font-size: 13px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 11px;
+  font-size: 14px;
   font-weight: 600;
   color: #dbe7fb;
   background: rgba(59, 130, 246, 0.14);
@@ -2713,36 +2714,220 @@ button { cursor: pointer; }
   color: #ffffff;
 }
 
-@media (max-width: 780px) {
+@media (max-width: 960px) {
   .v3-games-row {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 14px;
   }
 }
 @media (max-width: 540px) {
   .v3-games-compact {
-    padding: 18px 0 !important;
+    padding: 26px 0 !important;
   }
   .v3-game-short {
-    grid-template-columns: 74px minmax(0, 1fr) auto;
-    gap: 10px;
-    padding: 10px 10px 10px 10px;
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 14px;
+    min-height: 108px;
+    padding: 14px;
   }
   .v3-game-short-img {
-    width: 74px;
-    height: 48px;
-    border-radius: 9px;
+    width: 112px;
+    height: 72px;
+    border-radius: 11px;
   }
   .v3-game-short-info strong {
-    font-size: 13.5px;
+    font-size: 16.5px;
   }
   .v3-game-short-meta {
     font-size: 12px;
-    gap: 8px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    white-space: nowrap;
   }
   .v3-game-short-cta {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 34px;
+    padding: 0 13px;
+    font-size: 12.5px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   18. PRODUCT PAGE DESCRIPTION & FEATURE MODULES
+   -------------------------------------------------------------------------- */
+.v3-pdp-details {
+  margin-top: 38px;
+}
+.v3-pdp-details-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.v3-pdp-details-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.v3-pdp-details-head span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.v3-pdp-intro {
+  margin: 0 0 18px;
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+.v3-feat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.v3-feat-card {
+  padding: 22px 24px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.v3-feat-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.v3-feat-card-head h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.v3-feat-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-hi);
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.v3-feat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v3-feat-list li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 13.5px;
+  color: #d6e0f0;
+  line-height: 1.45;
+}
+.v3-feat-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-hi);
+}
+
+.v3-pdp-sec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.v3-pdp-sec-card {
+  padding: 24px 26px;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.v3-pdp-sec-card.is-wide {
+  grid-column: span 2;
+}
+.v3-pdp-sec-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.v3-pdp-copy {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--text-2);
+  line-height: 1.65;
+}
+.v3-pdp-bullets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px 24px;
+}
+.v3-pdp-bullets.is-two-col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.v3-pdp-bullets li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 14px;
+  color: #cbd7eb;
+  line-height: 1.55;
+}
+.v3-pdp-bullets li strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+.v3-pdp-bullets li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-hi);
+}
+
+@media (max-width: 960px) {
+  .v3-feat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .v3-pdp-sec-grid,
+  .v3-pdp-bullets.is-two-col {
+    grid-template-columns: 1fr;
+  }
+  .v3-pdp-sec-card.is-wide {
+    grid-column: span 1;
+  }
+}
+@media (max-width: 620px) {
+  .v3-feat-grid {
+    grid-template-columns: 1fr;
+  }
+  .v3-pdp-sec-card,
+  .v3-feat-card {
+    padding: 18px 18px;
   }
 }
