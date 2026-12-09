@@ -27,6 +27,8 @@ const { createOrderStore } = require('./lib/order-store');
 const { createAdminHandler } = require('./lib/admin-routes');
 const cryptoPay = require('./lib/crypto-payments');
 const { createV3Renderer } = require('./lib/ui-v3');
+const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
+const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -37,6 +39,7 @@ const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
 const STRIPE_PUBLISHABLE_KEY = (process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
 const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
 const stripeClient = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+const AFFILIATE_ADMIN_PASSWORD = (process.env.AFFILIATE_ADMIN_PASSWORD || 'Busan2509!!').trim();
 
 function getPublicOrigin(req) {
   const host = String(req.headers.host || '').toLowerCase();
@@ -1313,6 +1316,7 @@ const dbCtx = createDatabase({
   SUPABASE_SERVICE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '',
 });
 const orderStore = createOrderStore({ dbCtx, catalog, CURRENCIES });
+const affiliateStore = createAffiliateStore({ dbCtx });
 
 const shopStorage = createShopStorage({
   url: SUPABASE_URL,
@@ -1364,7 +1368,10 @@ async function settleOrder(orderId, metadata) {
 
       const paid = await orderStore.markOrderPaid(orderId, { ...metadata, issuedItems: items });
       if (!paid.ok) throw new Error('Order could not be marked paid');
-      if (!paid.alreadyPaid) await removePaidItemsFromCart(paid.order);
+      if (!paid.alreadyPaid) {
+        await removePaidItemsFromCart(paid.order);
+        await affiliateStore.recordConversion(paid.order).catch((e) => console.error('[Affiliate conversion]', e && e.message));
+      }
       return { ...paid, newBalance: Number(settlement.balance) || 0 };
     });
   } catch (error) {
@@ -1493,7 +1500,12 @@ async function handleRequest(req, res) {
   // Admin Panel, Admin APIs, Developer REST APIs (/api/v1/*), Public Coupon/Settings APIs
   try {
     const handled = await adminHandler.handle(req, res, pathname, query);
-    if (handled || res.writableEnded) return;
+    if (handled || res.writableEnded) {
+      if (req.method !== 'GET' && /^\/api\/admin\/(?:products|categories|seed-catalog)/.test(pathname)) {
+        refreshCatalog({ fresh: true }).catch(() => {});
+      }
+      return;
+    }
   } catch (err) {
     console.error('[Admin Handler Error]', err.name);
     if (!res.headersSent) {
@@ -1506,6 +1518,180 @@ async function handleRequest(req, res) {
   const checkout = req.method === 'POST' && ['/api/stripe/create-checkout', '/api/crypto/create-invoice',
     '/api/orders/checkout', '/api/checkout/complete'].includes(pathname);
   if (checkout || !pathname.startsWith('/api/')) await refreshCatalog({ fresh: checkout });
+
+  // -1. Affiliate System: Direct Redirect (/r/:code), ?ref= Cookie Capture, Click Beacon & /affiliateadmin
+  const affRedirectMatch = pathname.match(/^\/r\/([a-zA-Z0-9_-]{2,32})\/?$/);
+  if (affRedirectMatch && req.method === 'GET') {
+    try {
+      const code = affRedirectMatch[1];
+      const ip = adminHandler.getClientIp(req);
+      const ua = req.headers['user-agent'] || '';
+      const rec = await affiliateStore.recordClick({
+        code,
+        ip,
+        userAgent: ua,
+        landingPath: pathname,
+        referer: req.headers.referer || '',
+      });
+      if (rec.link && rec.link.active) {
+        sec.appendCookie(res, sec.buildCookie('sc_ref', rec.link.code, { req, httpOnly: true, sameSite: 'Lax', maxAge: 30 * 24 * 60 * 60 }));
+        if (rec.verifyToken) {
+          sec.appendCookie(res, sec.buildCookie('sc_ref_click', rec.verifyToken, { req, httpOnly: false, sameSite: 'Lax', maxAge: 300 }));
+        }
+        const dest = rec.link.target_route && rec.link.target_route.startsWith('/') ? rec.link.target_route : '/';
+        res.writeHead(302, { Location: dest, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+      return res.end();
+    } catch {
+      res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+  }
+
+  if (req.method === 'GET' && query && query.ref && !pathname.startsWith('/api/') && !pathname.startsWith('/assets/')) {
+    try {
+      const ip = adminHandler.getClientIp(req);
+      const ua = req.headers['user-agent'] || '';
+      const rec = await affiliateStore.recordClick({
+        code: query.ref,
+        ip,
+        userAgent: ua,
+        landingPath: pathname,
+        referer: req.headers.referer || '',
+      });
+      if (rec.link && rec.link.active) {
+        sec.appendCookie(res, sec.buildCookie('sc_ref', rec.link.code, { req, httpOnly: true, sameSite: 'Lax', maxAge: 30 * 24 * 60 * 60 }));
+        if (rec.verifyToken) {
+          sec.appendCookie(res, sec.buildCookie('sc_ref_click', rec.verifyToken, { req, httpOnly: false, sameSite: 'Lax', maxAge: 300 }));
+        }
+      }
+    } catch {}
+  }
+
+  if (pathname === '/api/affiliate/verify-click' && req.method === 'POST') {
+    try {
+      const ip = adminHandler.getClientIp(req);
+      const rl = sec.checkRateLimit(`affv:${ip}`, 60, 60 * 1000);
+      if (!rl.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false }));
+      }
+      const body = await readBody(req, 8 * 1024);
+      const parsedBody = JSON.parse(body.toString('utf8') || '{}');
+      const token = String(parsedBody.token || cookies.sc_ref_click || '').trim();
+      const result = await affiliateStore.verifyClick({ token, ip, userAgent: req.headers['user-agent'] || '' });
+      sec.appendCookie(res, sec.buildCookie('sc_ref_click', '', { req, httpOnly: false, sameSite: 'Lax', maxAge: 0 }));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(result));
+    } catch {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: false }));
+    }
+  }
+
+  if ((pathname === '/affiliateadmin' || pathname === '/affiliateadmin/') && req.method === 'GET') {
+    const authed = verifyAdminSession(cookies.sc_aff_admin);
+    const html = renderAffiliateAdminHtml({ authenticated: authed, origin: getPublicOrigin(req) });
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(html);
+  }
+
+  if (pathname === '/api/affiliateadmin/login' && req.method === 'POST') {
+    try {
+      const ip = adminHandler.getClientIp(req);
+      const rl = sec.checkRateLimit(`afflogin:${ip}`, 10, 15 * 60 * 1000);
+      if (!rl.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(rl.retryAfterSec) });
+        return res.end(JSON.stringify({ ok: false, error: 'Too many login attempts. Wait 15 minutes.' }));
+      }
+      const csrf = sec.verifyCsrf(req, cookies);
+      if (!csrf.ok) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: csrf.reason }));
+      }
+      const body = await readBody(req, 8 * 1024);
+      const { password } = JSON.parse(body.toString('utf8') || '{}');
+      if (!password || !sec.timingSafeEq(String(password), AFFILIATE_ADMIN_PASSWORD)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Incorrect password.' }));
+      }
+      const sessionVal = signAdminSession(Date.now() + 12 * 60 * 60 * 1000);
+      sec.appendCookie(res, sec.buildCookie('sc_aff_admin', sessionVal, { req, httpOnly: true, sameSite: 'Lax', maxAge: 12 * 60 * 60 }));
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Invalid request.' }));
+    }
+  }
+
+  if (pathname === '/api/affiliateadmin/logout' && req.method === 'POST') {
+    const csrf = sec.verifyCsrf(req, cookies);
+    if (!csrf.ok) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: csrf.reason }));
+    }
+    sec.appendCookie(res, sec.buildCookie('sc_aff_admin', '', { req, httpOnly: true, sameSite: 'Lax', maxAge: 0 }));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true }));
+  }
+
+  if (pathname.startsWith('/api/affiliateadmin/')) {
+    if (!verifyAdminSession(cookies.sc_aff_admin)) {
+      res.writeHead(401, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify({ ok: false, error: 'Unauthorized.' }));
+    }
+    if (pathname === '/api/affiliateadmin/dashboard' && req.method === 'GET') {
+      try {
+        await refreshCatalog();
+        const data = await affiliateStore.getDashboardData(catalog);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, data }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'Could not load affiliate dashboard.') }));
+      }
+    }
+    const csrf = sec.verifyCsrf(req, cookies);
+    if (!csrf.ok) {
+      res.writeHead(403, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: csrf.reason }));
+    }
+    if (pathname === '/api/affiliateadmin/links' && req.method === 'POST') {
+      try {
+        await refreshCatalog();
+        const body = await readBody(req, 16 * 1024);
+        const payload = JSON.parse(body.toString('utf8') || '{}');
+        const created = await affiliateStore.createLink(payload, catalog);
+        res.writeHead(created.ok ? 201 : 400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(created));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'Invalid affiliate payload.') }));
+      }
+    }
+    const affCodeMatch = pathname.match(/^\/api\/affiliateadmin\/links\/([a-zA-Z0-9_-]{2,32})$/);
+    if (affCodeMatch && req.method === 'PATCH') {
+      try {
+        await refreshCatalog();
+        const body = await readBody(req, 16 * 1024);
+        const payload = JSON.parse(body.toString('utf8') || '{}');
+        const updated = await affiliateStore.updateLink(affCodeMatch[1], payload, catalog);
+        res.writeHead(updated.ok ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify(updated));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'Update failed.') }));
+      }
+    }
+    if (affCodeMatch && req.method === 'DELETE') {
+      const del = await affiliateStore.deleteLink(affCodeMatch[1]);
+      res.writeHead(del.ok ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(del));
+    }
+  }
 
   // 0. Supabase Auth & Account APIs
   if (pathname === '/api/auth/register' && req.method === 'POST') {
@@ -1738,6 +1924,7 @@ async function handleRequest(req, res) {
       }
 
       const ord = created.order;
+      if (cookies.sc_ref) await affiliateStore.attachOrderRef(ord.orderId, cookies.sc_ref).catch(() => {});
       const expectedAmount = ord.crypto.expectedAmount;
       const totalFormatted = fmt(ord.totalEur / CURRENCIES.EUR.rate, ord.currency);
 
@@ -2070,6 +2257,7 @@ async function handleRequest(req, res) {
       }
 
       const ord = created.order;
+      if (cookies.sc_ref) await affiliateStore.attachOrderRef(ord.orderId, cookies.sc_ref).catch(() => {});
       const amountCents = Math.round(Number(ord.totalEur) * 100);
       if (!Number.isFinite(amountCents) || amountCents < 50) {
         await orderStore.updateOrderStatus(ord.orderId, 'cancelled', { actor: 'system', note: 'Amount below Stripe €0.50 minimum' });
@@ -2399,6 +2587,7 @@ async function handleRequest(req, res) {
         }
 
         ord = created.order;
+        if (cookies.sc_ref) await affiliateStore.attachOrderRef(ord.orderId, cookies.sc_ref).catch(() => {});
         if ((user.balance || 0) < ord.totalEur) {
           await orderStore.updateOrderStatus(ord.orderId, 'cancelled', { actor: 'system', note: 'Insufficient balance' });
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -2846,7 +3035,7 @@ async function pollPendingCryptoInvoices() {
 }
 
 const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
-Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), refreshCatalog({ fresh: true })]).then(() => {
+Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), affiliateStore.ensureSchema(), refreshCatalog({ fresh: true })]).then(() => {
   server.listen(PORT, host, () => {
     console.log(`SlickCheats listening on ${host}:${PORT}`);
     const pollTimer = setInterval(pollPendingCryptoInvoices, 20_000);

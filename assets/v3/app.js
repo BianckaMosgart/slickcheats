@@ -416,6 +416,31 @@
     document.querySelectorAll('.v3-reveal').forEach((el) => el.classList.add('is-visible'));
   }
 
+  // Affiliate verified human click beacon + clean ?ref= from address bar
+  (function verifyAffiliateClick() {
+    try {
+      const clickTok = getCookie('sc_ref_click');
+      if (clickTok) {
+        setTimeout(() => {
+          fetch('/api/affiliate/verify-click', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ token: clickTok }),
+          }).catch(() => {});
+        }, 250);
+      }
+      if (window.location.search && window.location.search.includes('ref=')) {
+        const u = new URL(window.location.href);
+        if (u.searchParams.has('ref')) {
+          u.searchParams.delete('ref');
+          const clean = u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash;
+          window.history.replaceState({}, '', clean);
+        }
+      }
+    } catch {}
+  })();
+
   hydrateAuth();
   hydrateCart();
 })();

@@ -2401,3 +2401,188 @@ button { cursor: pointer; }
   align-items: center;
   gap: 6px;
 }
+
+
+/* --------------------------------------------------------------------------
+   16. SEARCH ICON CLEANUP, DYNAMIC BENTO CLASSES & MOBILE RESPONSIVENESS
+   -------------------------------------------------------------------------- */
+.v3-search-trigger {
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  justify-content: center;
+}
+.v3-bento-copy.is-narrow {
+  max-width: 64%;
+}
+.v3-bento-art.is-bolt {
+  width: 208px;
+  height: 208px;
+  top: 22px;
+  right: 34px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.v3-bento-art.is-telemetry {
+  width: 190px;
+  height: 190px;
+  right: -6px;
+  top: -8px;
+}
+.v3-bento-art.is-reviews-art {
+  width: 206px;
+  height: 206px;
+  right: -6px;
+  top: -8px;
+}
+.v3-bento-art.is-faq-art {
+  width: 196px;
+  height: 196px;
+  right: -6px;
+  top: -6px;
+}
+.v3-reviews-bento-list {
+  grid-column: span 7;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.v3-faq-col {
+  grid-column: span 7;
+}
+.v3-collection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 1080px) {
+  .v3-reviews-bento-list,
+  .v3-faq-col {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 820px) {
+  .v3-bento-grid {
+    gap: 14px;
+  }
+  .v3-reviews-bento-list {
+    grid-column: span 12;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .v3-faq-col {
+    grid-column: span 12;
+  }
+  .v3-sec-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 540px) {
+  .v3-banner-inner {
+    padding: 8px 12px;
+    font-size: 12px;
+    gap: 6px 10px;
+    line-height: 1.4;
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+  .v3-banner a {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .v3-hero {
+    padding-top: 26px;
+    padding-bottom: 36px;
+  }
+  .v3-hero-title {
+    font-size: clamp(34px, 10vw, 48px);
+    line-height: 1.04;
+  }
+  .v3-hero-sub {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  .v3-hero-cta {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .v3-hero-cta .v3-btn {
+    flex: 1 1 150px;
+    height: 46px;
+    padding: 0 16px;
+  }
+  .v3-hero-stats {
+    gap: 14px 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .v3-hero-character {
+    min-height: 270px;
+  }
+  .v3-hero-character img {
+    width: min(88%, 310px);
+    max-height: 320px;
+  }
+  .v3-bento-card {
+    padding: 22px 20px;
+    min-height: 200px;
+  }
+  .v3-bento-copy,
+  .v3-bento-copy.is-narrow {
+    max-width: 68%;
+  }
+  .v3-bento-art,
+  .v3-bento-card.span-7 .v3-bento-art,
+  .v3-bento-art.is-bolt,
+  .v3-bento-art.is-telemetry,
+  .v3-bento-art.is-reviews-art,
+  .v3-bento-art.is-faq-art {
+    width: 118px;
+    height: 118px;
+    top: 14px;
+    right: 12px;
+    opacity: 0.88;
+  }
+  .v3-collection-card {
+    padding: 16px;
+  }
+  .v3-collection-actions {
+    width: 100%;
+  }
+  .v3-collection-actions .v3-btn {
+    flex: 1 1 auto;
+  }
+  .v3-discord-cta {
+    padding: 24px 20px;
+    gap: 22px;
+  }
+  .v3-discord-cta-stage {
+    width: 150px;
+    height: 150px;
+  }
+  .v3-discord-cta-art {
+    width: 142px;
+    height: 142px;
+  }
+  .v3-discord-cta-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .v3-discord-cta-actions .v3-btn {
+    flex: 1 1 140px;
+  }
+  .v3-pdp-perk {
+    padding: 18px 16px;
+  }
+  .v3-pdp-perk-art {
+    width: 82px;
+    height: 82px;
+  }
+}
