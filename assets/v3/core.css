@@ -795,7 +795,7 @@ button, input, select { font-family: inherit; }
 .v3-prod-media .v3-status-pill {
   position: absolute;
   top: 12px;
-  left: 12px;
+  right: 12px;
   backdrop-filter: blur(8px);
 }
 
