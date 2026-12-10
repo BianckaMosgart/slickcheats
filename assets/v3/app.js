@@ -300,6 +300,23 @@
         applyFilter();
       });
     });
+
+    const sortSel = document.querySelector('[data-v3-sort]');
+    const sortGrid = document.querySelector('[data-v3-sort-grid]');
+    if (sortSel && sortGrid) {
+      const original = Array.from(sortGrid.children);
+      sortSel.addEventListener('change', () => {
+        const mode = sortSel.value;
+        const ordered = mode === 'default'
+          ? original
+          : original.slice().sort((a, b) => {
+              const pa = parseFloat(a.dataset.price || '0') || 0;
+              const pb = parseFloat(b.dataset.price || '0') || 0;
+              return mode === 'price-asc' ? pa - pb : pb - pa;
+            });
+        ordered.forEach((el) => sortGrid.appendChild(el));
+      });
+    }
   }
 
   // -------------------------------------------------------------------------
