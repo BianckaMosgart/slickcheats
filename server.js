@@ -30,7 +30,7 @@ const { createNowPayments, currencies: nowCurrencies, paymentId: nowPaymentId, w
 const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
-const { buildWelcomeEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
+const { buildWelcomeEmail, buildOrderCreatedEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -1064,6 +1064,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
     ? `https://api.qrserver.com/v1/create-qr-code/?size=210x210&bgcolor=0d1017&color=f4f5f8&data=${encodeURIComponent(qrData)}`
     : '';
   const accessQs = accessToken ? `?access=${encodeURIComponent(accessToken)}` : '';
+  const statusUrl = `/api/orders/${encodeURIComponent(ord.orderId)}${accessQs}`;
   const loaderFiles = st === 'paid' ? await listLoaderFiles() : [];
   const downloads = st === 'paid'
     ? loaderFiles.map((fname) => ({
@@ -1150,14 +1151,14 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(255,255,255,.07);">
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="cs-btn-ghost" id="cs-copy-inv-url">Copy invoice link</button>
-            <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf" target="_blank" rel="noopener" class="cs-btn-ghost">Invoice PDF</a>
+            <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf${accessQs}" target="_blank" rel="noopener" class="cs-btn-ghost">Invoice PDF</a>
           </div>
           <a href="/account/?tab=orders" class="cs-btn-ghost">My orders →</a>
         </div>
       </section>
       <script>
         (() => {
-          const orderId = ${JSON.stringify(ord.orderId)};
+          const statusUrl = ${JSON.stringify(statusUrl)};
           const expiresAt = ${Number(ord.expiresAt || 0)};
           const providerInvoice = ${providerInvoice};
           const explorerTx = ${JSON.stringify(cMeta.explorerTx || '')};
@@ -1196,7 +1197,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
             if (checking) return;
             checking = true;
             try {
-              const r = await fetch('/api/orders/' + encodeURIComponent(orderId), { credentials: 'same-origin' });
+              const r = await fetch(statusUrl, { credentials: 'same-origin' });
               const d = await r.json();
               if (!d || !d.ok) return;
               if (d.orderStatus === 'paid' || d.status === 'confirmed') {
@@ -1231,12 +1232,29 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
       <section class="cs-card cs-invoice-message">
         <div style="font-size:12px;color:#7cc2ff;text-transform:uppercase;letter-spacing:.08em;font-weight:700;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)}</div>
         <h2 style="margin:0;font-size:26px;">Awaiting Stripe Card Payment</h2>
-        <p style="margin:0;color:#8a8a91;font-size:14.5px;">This order has not been paid yet (${esc(totalFormatted)}). If you just completed payment, refresh in a few seconds — otherwise return to checkout to complete your payment.</p>
+        <p style="margin:0;color:#8a8a91;font-size:14.5px;">We're waiting for Stripe to confirm your payment (${esc(totalFormatted)}). This invoice will update when payment is confirmed.</p>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:8px;flex-wrap:wrap;">
           <a href="/store/cart/" class="cs-cta" style="width:auto;padding:0 22px;height:42px;text-decoration:none;display:inline-flex;align-items:center;">Return to checkout →</a>
+          <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf${accessQs}" target="_blank" rel="noopener" class="cs-btn-ghost">Invoice PDF</a>
           <a href="/account/?tab=orders" class="cs-btn-ghost">My orders</a>
         </div>
-      </section>`
+      </section>
+      <script>
+        (() => {
+          async function check() {
+            try {
+              const response = await fetch(${JSON.stringify(statusUrl)}, { credentials: 'same-origin' });
+              const data = await response.json();
+              if (data.ok && ['paid', 'expired', 'cancelled'].includes(data.orderStatus)) {
+                window.location.reload();
+                return;
+              }
+            } catch {}
+            setTimeout(check, 12000);
+          }
+          setTimeout(check, 12000);
+        })();
+      </script>`
       : `
       <section class="cs-card cs-invoice-message">
         <div style="font-size:12px;color:#8a8a91;text-transform:uppercase;letter-spacing:.08em;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)}</div>
@@ -1295,6 +1313,22 @@ async function sendTransactionalEmail(message) {
   const entry = await sec.sendTransactionalEmail(message);
   await dbCtx.query('INSERT INTO shop_runtime.mail_delivery_logs (entry) VALUES ($1)', [JSON.stringify(entry)]);
   return entry;
+}
+
+function getEmailInvoiceUrl(order) {
+  const siteOrigin = (process.env.SITE_URL || 'https://www.slickcheats.com').replace(/\/+$/, '');
+  const accessToken = sec.signOrderAccessToken(order.orderId, order.email);
+  return `${siteOrigin}/invoice/${encodeURIComponent(order.orderId)}?access=${encodeURIComponent(accessToken)}`;
+}
+
+async function sendOrderCreatedEmail(order, totalFormatted) {
+  try {
+    await sendTransactionalEmail(buildOrderCreatedEmail({
+      order, totalFormatted, invoiceUrl: getEmailInvoiceUrl(order),
+    }));
+  } catch (error) {
+    console.warn('[Order created email]', error.code || error.name);
+  }
 }
 
 async function settleOrder(orderId, metadata) {
@@ -1378,13 +1412,10 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymen
 
     // Send Order Completed + License Key Email (Resend — works for both registered accounts AND guest checkouts)
     const pdfBuf = sec.generateInvoicePdf(ord);
-    const siteOrigin = (process.env.SITE_URL || 'https://www.slickcheats.com').replace(/\/+$/, '');
-    const accessToken = sec.signOrderAccessToken(ord.orderId, ord.email);
-    const invoiceUrl = `${siteOrigin}/invoice/${encodeURIComponent(ord.orderId)}?access=${encodeURIComponent(accessToken)}`;
     sendTransactionalEmail(buildOrderCompletedEmail({
       order: ord,
       totalFormatted,
-      invoiceUrl,
+      invoiceUrl: getEmailInvoiceUrl(ord),
       pdfBuf,
     })).catch((e) => console.warn('[Order completed email]', e && e.message));
   }
@@ -1997,7 +2028,7 @@ async function handleRequest(req, res) {
         extraField: { name: 'Invoice & Deposit', value: `\`${ord.invoiceNumber}\` · \`${targetAddress}\``, inline: false },
       }).catch(() => {});
 
-      // Pending orders do NOT send customer emails — key email fires ONLY when order is completed.
+      void sendOrderCreatedEmail(ord, totalFormatted);
 
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({
@@ -2048,7 +2079,9 @@ async function handleRequest(req, res) {
       const { sid } = getSession(req, res);
       const user = await getAuthUser(req, res).catch(() => null);
 
-      if (!ord || !orderStore.canAccessOrder(ord, { user, sessionId: sid })) {
+      const ownerAccess = Boolean(ord && orderStore.canAccessOrder(ord, { user, sessionId: sid }));
+      const emailAccess = Boolean(ord && query.access && sec.verifyOrderAccessToken(ord.orderId, ord.email, query.access));
+      if (!ownerAccess && !emailAccess) {
         res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify({ ok: false, error: 'Order not found.' }));
       }
@@ -2133,6 +2166,12 @@ async function handleRequest(req, res) {
       }
 
       const fresh = await orderStore.getOrder(orderId);
+      if (!ownerAccess) {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({
+          ok: true, orderStatus: fresh.status, status: fresh.status === 'paid' ? 'confirmed' : fresh.status,
+        }));
+      }
       const sanitized = orderStore.sanitizeOrderForCustomer(fresh, {
         includeDownloadLinks: fresh.status === 'paid',
         loaderFiles: fresh.status === 'paid' ? await listLoaderFiles() : [],
@@ -2381,6 +2420,7 @@ async function handleRequest(req, res) {
         extraField: { name: 'Stripe Session', value: `\`${session.id}\``, inline: false },
       }).catch(() => {});
 
+      void sendOrderCreatedEmail(ord, totalFormatted);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       return res.end(JSON.stringify({
         ok: true,
@@ -2617,6 +2657,7 @@ async function handleRequest(req, res) {
     const { sid, currency } = getSession(req, res);
     const user = await getAuthUser(req, res).catch(() => null);
     const rawAccess = query && query.access ? String(query.access).trim() : '';
+    if (rawAccess) res.setHeader('Referrer-Policy', 'no-referrer');
     const hasEmailAccess = Boolean(ord && rawAccess && sec.verifyOrderAccessToken(ord.orderId, ord.email, rawAccess));
     if (!ord || (!hasEmailAccess && !orderStore.canAccessOrder(ord, { user, sessionId: sid }))) {
       res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });

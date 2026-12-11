@@ -9,6 +9,8 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const { createNowPayments } = require('../lib/nowpayments');
+const { buildOrderCreatedEmail } = require('../lib/email-templates');
+const { sendTransactionalEmail } = require('../lib/security');
 
 const key = 'fixture-key';
 const secret = 'fixture-ipn-secret';
@@ -80,7 +82,42 @@ test('rejects below-minimum live orders before creating an invoice', async () =>
   assert.deepEqual(calls, ['GET']);
 });
 
-test('checkout releases the stocked variant once for each verified payment provider', async (t) => {
+test('Resend receives the configured order-created template and invoice variables', async (t) => {
+  const previous = { template: process.env.RESEND_TEMPLATE_ORDER_CREATED, key: process.env.RESEND_API_KEY };
+  process.env.RESEND_TEMPLATE_ORDER_CREATED = 'order-received-test';
+  process.env.RESEND_API_KEY = 'fixture-resend-key';
+  t.after(() => {
+    for (const [name, value] of Object.entries({
+      RESEND_TEMPLATE_ORDER_CREATED: previous.template, RESEND_API_KEY: previous.key,
+    })) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  let payload;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    payload = JSON.parse(options.body);
+    return Response.json({ id: 'fixture-email-id' });
+  });
+  const invoiceUrl = site + '/invoice/' + orderId + '?access=fixture';
+  const message = buildOrderCreatedEmail({
+    order: { orderId, invoiceNumber: 'TEST-1', email: 'buyer@example.test', paymentMethodLabel: 'Crypto (Litecoin)' },
+    totalFormatted: '€10.00',
+    invoiceUrl,
+  });
+  const entry = await sendTransactionalEmail(message);
+  assert.equal(entry.sent, true);
+  assert.deepEqual(payload.to, ['buyer@example.test']);
+  assert.equal(payload.template.id, 'order-received-test');
+  assert.deepEqual(payload.template.variables, {
+    order_id: orderId, invoice_number: 'TEST-1', payment_method: 'Crypto (Litecoin)',
+    total_formatted: '€10.00', invoice_url: invoiceUrl,
+  });
+  assert.ok(!payload.html && !payload.attachments && !JSON.stringify(entry).includes(invoiceUrl));
+});
+
+test('checkout emails the invoice and releases the stocked variant once for each verified provider', async (t) => {
   const csrf = 'a'.repeat(48);
   const sid = 'b'.repeat(48);
   const customer = { Cookie: 'core_csrf=' + csrf + '; hydro_sid=' + sid, 'X-CSRF-Token': csrf };
@@ -101,6 +138,7 @@ test('checkout releases the stocked variant once for each verified payment provi
   };
   let stripeStatus = stripeSession;
   const events = new Set();
+  const sentMail = [];
   const store = {
     loadCart: async () => items,
     updateCart: async () => {},
@@ -153,7 +191,10 @@ test('checkout releases the stocked variant once for each verified payment provi
         } },
       };
     },
-    './lib/security': { ...localRequire('./lib/security'), sendTransactionalEmail: async () => ({}), signOrderAccessToken: () => 'fixture' },
+    './lib/security': { ...localRequire('./lib/security'), sendTransactionalEmail: async (message) => {
+      sentMail.push(message);
+      return { sent: true };
+    } },
     './lib/db': { createDatabase: () => ({
       runTx: (work) => work(),
       query: async (sql, args) => {
@@ -246,12 +287,27 @@ test('checkout releases the stocked variant once for each verified payment provi
   });
   assert.equal((await checkout()).status, 409);
   assert.equal(providerCreates, 0);
+  assert.equal(sentMail.length, 0);
   stock = true;
   const creation = await checkout();
   assert.equal(creation.status, 200);
   const { invoice } = await creation.json();
   assert.equal(invoice.invoiceUrl, '/invoice/' + orderId);
   assert.equal(invoice.address, address);
+  assert.equal(sentMail.length, 1);
+  assert.match(sentMail[0].subject, /^Order received/);
+  assert.ok(!sentMail[0].html.includes(delivered[0].key));
+  const mailLink = new URL(sentMail[0].html.match(/href="([^"]+)">Open invoice/)[1]);
+  assert.equal(mailLink.origin, site);
+  assert.equal(mailLink.pathname, invoice.invoiceUrl);
+  const emailInvoice = await fetch(origin + mailLink.pathname + mailLink.search);
+  assert.equal(emailInvoice.status, 200);
+  assert.equal(emailInvoice.headers.get('referrer-policy'), 'no-referrer');
+  const guestInvoiceHtml = await emailInvoice.text();
+  assert.ok(guestInvoiceHtml.includes('/api/orders/' + orderId + mailLink.search));
+  assert.ok(guestInvoiceHtml.includes(address) && !guestInvoiceHtml.includes(delivered[0].key));
+  const guestPdf = await fetch(origin + '/api/orders/' + orderId + '/invoice.pdf' + mailLink.search);
+  assert.equal(guestPdf.headers.get('content-type'), 'application/pdf');
   const pendingHtml = await (await fetch(origin + invoice.invoiceUrl, { headers: customer })).text();
   assert.ok(pendingHtml.includes(address) && pendingHtml.includes('10.800001'));
   assert.ok(!pendingHtml.includes(delivered[0].key));
@@ -274,12 +330,15 @@ test('checkout releases the stocked variant once for each verified payment provi
   const delivery = await (await fetch(origin + '/api/orders/' + orderId, { headers: customer })).json();
   assert.equal(delivery.status, 'confirmed');
   assert.equal(delivery.order.items[0].key, delivered[0].key);
+  const guestStatus = await (await fetch(origin + '/api/orders/' + orderId + mailLink.search)).json();
+  assert.deepEqual(guestStatus, { ok: true, orderStatus: 'paid', status: 'confirmed' });
 
   const card = await fetch(origin + '/api/stripe/create-checkout', {
     method: 'POST', headers: customer, body: JSON.stringify({ email: 'buyer@example.test' }),
   });
   assert.equal(card.status, 200);
   assert.equal((await card.json()).url, stripeSession.url);
+  assert.equal(sentMail.filter(({ subject }) => subject.startsWith('Order received')).length, 2);
   await checkLayout(invoice.invoiceUrl, ['.cs-invoice-message', '.cs-invoice-message .cs-cta']);
   const stripeIpn = (id, session, invalidSignature = false) => {
     const body = JSON.stringify({ id, type: 'checkout.session.completed', data: { object: session } });
