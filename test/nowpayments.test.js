@@ -121,6 +121,9 @@ test('checkout emails the invoice and releases the stocked variant once for each
   const csrf = 'a'.repeat(48);
   const sid = 'b'.repeat(48);
   const customer = { Cookie: 'core_csrf=' + csrf + '; hydro_sid=' + sid, 'X-CSRF-Token': csrf };
+  const signedIn = { ...customer, Cookie: customer.Cookie + '; core_at=fixture-account-session' };
+  const account = { id: 'dc30e930-7b6a-4a43-8409-3015c9b825c8', email: 'account@example.test' };
+  let authStatus = 200;
   const items = [{ id: '/test/::day', title: 'Test Product', route: '/test/', variantLabel: '1 Day', qty: 1, lineTotalEur: 10, unitUsd: 10 }];
   const delivered = [{ ...items[0], key: 'FIXTURE-KEY-FOR-ONE-DAY-' + 'A'.repeat(60) }];
   let server;
@@ -185,6 +188,7 @@ test('checkout emails the invoice and releases the stocked variant once for each
             assert.equal(params.mode, 'payment');
             assert.equal(params.client_reference_id, orderId);
             assert.equal(params.line_items[0].price_data.unit_amount, 1000);
+            assert.equal(params.customer_email, order.email);
             return stripeSession;
           },
           retrieve: async () => stripeStatus,
@@ -225,8 +229,18 @@ test('checkout emails the invoice and releases the stocked variant once for each
     process: { env: {
       PORT: '0', SITE_URL: site, NOWPAYMENTS_API_KEY: key, NOWPAYMENTS_IPN_SECRET: secret, NOWPAYMENTS_SANDBOX: 'true',
       STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_WEBHOOK_SECRET: stripeSecret,
+      SUPABASE_URL: 'https://auth.example.test', SUPABASE_PUBLISHABLE_KEY: 'fixture-public',
     } },
-    fetch: async () => { throw new Error('Tests may not send outbound requests'); },
+    fetch: async (url, request) => {
+      const { origin, pathname } = new URL(url);
+      assert.equal(origin, 'https://auth.example.test');
+      assert.equal(request.headers.Authorization, 'Bearer fixture-account-session');
+      if (pathname === '/auth/v1/user') {
+        return Response.json(authStatus === 200 ? account : {}, { status: authStatus });
+      }
+      assert.match(pathname, /^\/rest\/v1\/(profiles|orders|user_products)$/);
+      return Response.json([]);
+    },
     console: { log() {}, warn() {}, error() {} },
     setInterval, setTimeout, clearTimeout, URL, Buffer,
   }, { filename: entry });
@@ -360,4 +374,36 @@ test('checkout emails the invoice and releases the stocked variant once for each
   const paidCard = await (await fetch(origin + invoice.invoiceUrl, { headers: customer })).text();
   assert.ok(paidCard.includes(delivered[0].key));
   await checkLayout(invoice.invoiceUrl, ['.cs-key-box code', '.cs-copy-btn', '.cs-success-actions']);
+
+  const guestCart = await (await fetch(origin + '/store/cart/', { headers: customer })).text();
+  assert.match(guestCart, /id="cs-email"[^>]+autocomplete="email"/);
+  assert.doesNotMatch(guestCart, /id="cs-email"[^>]+readonly/);
+  const accountCart = await (await fetch(origin + '/store/cart/', { headers: signedIn })).text();
+  assert.match(accountCart, /id="cs-email"[^>]+value="account@example.test" readonly/);
+
+  for (const endpoint of ['/api/crypto/create-invoice', '/api/stripe/create-checkout']) {
+    const checkoutWithEmail = (headers, body) => fetch(origin + endpoint, {
+      method: 'POST', headers, body: JSON.stringify(body),
+    });
+    const guest = await checkoutWithEmail(customer, { email: 'guest@example.test', coin: 'USDT' });
+    assert.equal(guest.status, 200);
+    assert.equal(order.email, 'guest@example.test');
+    assert.equal(order.userId, null);
+    assert.equal(sentMail.at(-1).to, 'guest@example.test');
+
+    for (const body of [{ coin: 'USDT' }, { coin: 'USDT', email: 'other@example.test' }]) {
+      const authenticated = await checkoutWithEmail(signedIn, body);
+      assert.equal(authenticated.status, 200);
+      assert.equal(order.email, account.email);
+      assert.equal(order.userId, account.id);
+      assert.equal(sentMail.at(-1).to, account.email);
+    }
+
+    authStatus = 503;
+    const before = order;
+    const unavailable = await checkoutWithEmail(signedIn, { email: 'other@example.test', coin: 'USDT' });
+    assert.ok(unavailable.status >= 500);
+    assert.equal(order, before);
+    authStatus = 200;
+  }
 });

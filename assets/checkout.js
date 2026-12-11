@@ -200,14 +200,14 @@
   // Live email validation indicator
   const emailField = document.getElementById('cs-email');
   const emailHint = document.getElementById('cs-email-hint');
-  if (emailField) {
+  if (emailField && !emailField.readOnly) {
     emailField.addEventListener('input', () => {
       const v = emailField.value.trim();
       const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
       emailField.classList.toggle('is-valid', ok);
       if (ok) {
         emailField.classList.remove('is-error');
-        if (emailHint) { emailHint.textContent = 'Key & setup guide will be sent here immediately.'; emailHint.classList.remove('is-err'); }
+        if (emailHint) { emailHint.textContent = 'Order updates and license keys will be sent here.'; emailHint.classList.remove('is-err'); }
       }
       emailField.closest('.cs-input-wrap')?.classList.toggle('is-valid', ok);
     });
@@ -330,7 +330,6 @@
 
   // Checkout submit -> Step 03 Instant Key Vault
   const payBtn = document.getElementById('cs-pay-btn');
-  const emailInput = document.getElementById('cs-email');
   const agreeCheck = document.getElementById('cs-agree');
 
   const randSeg = () => Math.random().toString(36).slice(2, 6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
@@ -339,15 +338,14 @@
     payBtn.addEventListener('click', async () => {
       if (state.items.length === 0) return;
 
-      const email = emailInput ? emailInput.value.trim() : '';
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        if (emailInput) {
-          emailInput.classList.add('is-error');
-          emailInput.focus();
-        }
+      const email = emailField?.value.trim() || '';
+      const accountEmailLocked = emailField?.readOnly;
+      if (!accountEmailLocked && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        emailField?.classList.add('is-error');
+        emailField?.focus();
         return;
       }
-      if (emailInput) emailInput.classList.remove('is-error');
+      emailField?.classList.remove('is-error');
 
       if (agreeCheck && !agreeCheck.checked) {
         agreeCheck.focus();
@@ -418,7 +416,7 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() },
             credentials: 'same-origin',
             body: JSON.stringify({
-              email,
+              email: accountEmailLocked ? undefined : email,
               promoCode: state.promoCode || '',
             }),
           });
@@ -453,7 +451,7 @@
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() },
             credentials: 'same-origin',
             body: JSON.stringify({
-              email,
+              email: accountEmailLocked ? undefined : email,
               coin: state.coin,
               promoCode: state.promoCode || '',
             }),

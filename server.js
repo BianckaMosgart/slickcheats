@@ -231,7 +231,7 @@ async function hydrateFromTables(user, token) {
   return user;
 }
 
-async function getAuthUser(req, res) {
+async function getAuthUser(req, res, { requireAuthAvailability = false } = {}) {
   const cookies = parseCookies(req);
   let at = cookies.core_at;
   const rt = cookies.core_rt;
@@ -240,6 +240,7 @@ async function getAuthUser(req, res) {
   let sbUser = null;
   if (at) {
     const r = await sbAuth('/auth/v1/user', { token: at });
+    if (requireAuthAvailability && (r.status === 429 || r.status >= 500)) throw new Error('Account authentication unavailable');
     if (r.ok && r.data && r.data.id) sbUser = r.data;
   }
   if (!sbUser && rt) {
@@ -247,6 +248,7 @@ async function getAuthUser(req, res) {
       method: 'POST',
       body: { refresh_token: rt },
     });
+    if (requireAuthAvailability && (ref.status === 429 || ref.status >= 500)) throw new Error('Account authentication unavailable');
     if (ref.ok && ref.data && ref.data.access_token && ref.data.user) {
       at = ref.data.access_token;
       setAuthCookies(res, ref.data.access_token, ref.data.refresh_token);
@@ -471,6 +473,7 @@ function renderCartDrawer(items, currency) {
 }
 
 function renderCheckoutPage(items, currency, user = null) {
+  const accountEmail = String(user?.email || '').trim();
   const totalCount = items.reduce((s, i) => s + i.qty, 0);
   const subtotalUsd = items.reduce((s, i) => s + i.unitUsd * i.qty, 0);
   const itemsJson = esc(JSON.stringify(items));
@@ -552,13 +555,13 @@ function renderCheckoutPage(items, currency, user = null) {
             </div>
             <div class="cs-fields">
               <div class="cs-field">
-                <label for="cs-email">Email address <small>Required</small></label>
+                <label for="cs-email">Email address <small>${user ? 'From your account' : 'Required'}</small></label>
                 <div class="cs-input-wrap">
                   <span class="cs-input-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
-                  <input class="cs-input" id="cs-email" type="email" placeholder="you@domain.com" autocomplete="email">
+                  <input class="cs-input" id="cs-email" type="email" ${user ? `value="${esc(accountEmail)}" readonly` : 'placeholder="you@domain.com" autocomplete="email"'}>
                   <span class="cs-input-suffix"><span class="cs-valid-check">✓</span></span>
                 </div>
-                <span class="cs-field-hint" id="cs-email-hint">Key &amp; setup guide will be sent here immediately.</span>
+                <span class="cs-field-hint" id="cs-email-hint">${user ? 'Order updates and license keys will go to your account email.' : 'Order updates and license keys will be sent here.'}</span>
               </div>
               <div class="cs-field">
                 <label for="cs-discord">Discord username <small>Optional</small></label>
@@ -701,7 +704,7 @@ function renderCheckoutPage(items, currency, user = null) {
         </aside>
       </div>
     </main>
-    <script src="/assets/checkout.js?v=coreblue23" defer></script>`;
+    <script src="/assets/checkout.js?v=coreblue25" defer></script>`;
 
   return shellTop.replace(/<title>.*?<\/title>/i, '<title>Checkout - SlickCheats</title>') + mainHtml + shellBottom;
 }
@@ -1919,18 +1922,19 @@ async function handleRequest(req, res) {
 
       const { sid, currency } = getSession(req, res);
       const items = await orderStore.loadCart(sid);
-      const user = await getAuthUser(req, res).catch(() => null);
+      const user = await getAuthUser(req, res, { requireAuthAvailability: true });
       const body = await readBody(req);
       const parsedBody = JSON.parse(body.toString('utf8') || '{}');
-      const { email, coin, promoCode } = parsedBody;
+      const { email: submittedEmail, coin, promoCode } = parsedBody;
+      const email = String((user ? user.email : submittedEmail) ?? '').trim();
 
       if (!items.length) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: false, error: 'Your cart is empty.' }));
       }
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Please enter a valid email address.' }));
+        return res.end(JSON.stringify({ ok: false, error: user ? 'Your account needs a valid email address before checkout.' : 'Please enter a valid email address.' }));
       }
       if (user && user.isBanned) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -1967,7 +1971,7 @@ async function handleRequest(req, res) {
         const cRes = await adminHandler.sbAnonRpc('core_validate_coupon', {
           p_code: String(promoCode).trim(),
           p_subtotal_eur: previewAfterCrypto,
-          p_email: String(email).trim(),
+          p_email: email,
           p_routes: resolvedCheck.items.map((i) => i.route),
         });
         if (cRes.ok && cRes.data && cRes.data.valid) {
@@ -1980,8 +1984,8 @@ async function handleRequest(req, res) {
 
       const created = await orderStore.createPendingOrder({
         cartItems: items,
-        email: String(email).trim(),
-        username: user?.username || String(email).trim().split('@')[0] || 'Guest',
+        email,
+        username: user?.username || email.split('@')[0] || 'Guest',
         userId: user?.id || null,
         sessionId: sid,
         currency,
@@ -2303,17 +2307,18 @@ async function handleRequest(req, res) {
 
       const { sid, currency } = getSession(req, res);
       const items = await orderStore.loadCart(sid);
-      const user = await getAuthUser(req, res).catch(() => null);
+      const user = await getAuthUser(req, res, { requireAuthAvailability: true });
       const body = await readBody(req);
-      const { email, promoCode } = JSON.parse(body.toString('utf8') || '{}');
+      const { email: submittedEmail, promoCode } = JSON.parse(body.toString('utf8') || '{}');
+      const email = String((user ? user.email : submittedEmail) ?? '').trim();
 
       if (!items.length) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: false, error: 'Your cart is empty.' }));
       }
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Please enter a valid email address.' }));
+        return res.end(JSON.stringify({ ok: false, error: user ? 'Your account needs a valid email address before checkout.' : 'Please enter a valid email address.' }));
       }
       if (user && user.isBanned) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -2337,7 +2342,7 @@ async function handleRequest(req, res) {
         const cRes = await adminHandler.sbAnonRpc('core_validate_coupon', {
           p_code: String(promoCode).trim(),
           p_subtotal_eur: previewSubEur,
-          p_email: String(email).trim(),
+          p_email: email,
           p_routes: resolvedCheck.items.map((i) => i.route),
         });
         if (cRes.ok && cRes.data && cRes.data.valid) {
@@ -2348,8 +2353,8 @@ async function handleRequest(req, res) {
 
       const created = await orderStore.createPendingOrder({
         cartItems: items,
-        email: String(email).trim(),
-        username: user?.username || String(email).trim().split('@')[0] || 'Guest',
+        email,
+        username: user?.username || email.split('@')[0] || 'Guest',
         userId: user?.id || null,
         sessionId: sid,
         currency,
@@ -2753,7 +2758,7 @@ async function handleRequest(req, res) {
   if (pathname === '/store/cart/' && req.method === 'GET') {
     const { sid, currency } = getSession(req, res);
     const items = await orderStore.loadCart(sid);
-    const user = await getAuthUser(req, res).catch(() => null);
+    const user = await getAuthUser(req, res, { requireAuthAvailability: true });
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(renderCheckoutPage(items, currency, user));
   }
