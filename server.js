@@ -26,6 +26,7 @@ const { readShopCatalog } = require('./lib/shop-catalog');
 const { createOrderStore } = require('./lib/order-store');
 const { createAdminHandler } = require('./lib/admin-routes');
 const cryptoPay = require('./lib/crypto-payments');
+const { createNowPayments, currencies: nowCurrencies, paymentId: nowPaymentId, webhookPath: nowWebhookPath } = require('./lib/nowpayments');
 const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
@@ -48,6 +49,13 @@ const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
 const STRIPE_PUBLISHABLE_KEY = (process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
 const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
 const stripeClient = STRIPE_SECRET_KEY ? new Stripe(STRIPE_SECRET_KEY) : null;
+const nowPayments = createNowPayments({
+  apiKey: process.env.NOWPAYMENTS_API_KEY?.trim(),
+  ipnSecret: process.env.NOWPAYMENTS_IPN_SECRET?.trim(),
+  siteUrl: process.env.SITE_URL || 'https://www.slickcheats.com',
+  sandbox: process.env.NOWPAYMENTS_SANDBOX === 'true',
+  sandboxCase: process.env.NOWPAYMENTS_SANDBOX_CASE,
+});
 const AFFILIATE_ADMIN_PASSWORD = (process.env.AFFILIATE_ADMIN_PASSWORD || 'Busan2509!!').trim();
 
 function getPublicOrigin(req) {
@@ -639,7 +647,7 @@ function renderCheckoutPage(items, currency, user = null) {
                   <span class="cs-coin-sub">Bitcoin</span>
                 </button>
               </div>
-              <p class="cs-pay-note">Automatic <strong style="color:#34d399;">5% crypto discount</strong> applied. Click <strong>Pay</strong> to lock your live rate &amp; open your custom invoice link (valid for <strong>1 hour</strong>). Keys unlock automatically on confirmation.</p>
+          <p class="cs-pay-note">Automatic <strong style="color:#34d399;">5% crypto discount</strong> applied. Click <strong>Pay</strong> to view the exact amount, network and deposit address on SlickCheats. Keys unlock after payment confirmation.</p>
             </div>
           </section>
         </div>
@@ -693,7 +701,7 @@ function renderCheckoutPage(items, currency, user = null) {
         </aside>
       </div>
     </main>
-    <script src="/assets/checkout.js?v=coreblue22" defer></script>`;
+    <script src="/assets/checkout.js?v=coreblue23" defer></script>`;
 
   return shellTop.replace(/<title>.*?<\/title>/i, '<title>Checkout - SlickCheats</title>') + mainHtml + shellBottom;
 }
@@ -1048,8 +1056,9 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
   const totalFormatted = fmt((Number(ord.totalEur) || 0) / CURRENCIES.EUR.rate, ord.currency || currency || 'EUR');
   const st = String(ord.status || 'pending').toLowerCase();
   const cMeta = ord.crypto || null;
+  const providerInvoice = cMeta?.provider === 'nowpayments';
   const qrData = cMeta
-    ? (cMeta.coin === 'USDT' ? cMeta.address : `${cMeta.uriPrefix}:${cMeta.address}?amount=${cMeta.expectedAmount}`)
+    ? (providerInvoice || cMeta.coin === 'USDT' ? cMeta.address : `${cMeta.uriPrefix}:${cMeta.address}?amount=${cMeta.expectedAmount}`)
     : '';
   const qrUrl = qrData
     ? `https://api.qrserver.com/v1/create-qr-code/?size=210x210&bgcolor=0d1017&color=f4f5f8&data=${encodeURIComponent(qrData)}`
@@ -1105,10 +1114,10 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
             <div style="font-size:12px;color:#7cc2ff;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)} · ${esc(cMeta.network)}</div>
             <h2 style="margin:4px 0 0;font-size:24px;">Send ${esc(cMeta.coinName)}</h2>
           </div>
-          <span id="cs-inv-timer" style="padding:7px 14px;border-radius:999px;background:rgba(77,163,255,.12);border:1px solid rgba(77,163,255,.35);color:#7cc2ff;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;">01:00:00</span>
+          <span id="cs-inv-timer" title="Time remaining on this quote" style="padding:7px 14px;border-radius:999px;background:rgba(77,163,255,.12);border:1px solid rgba(77,163,255,.35);color:#7cc2ff;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;"></span>
         </div>
 
-        <div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;align-items:center;">
+        <div id="cs-inv-payment-details" style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;align-items:center;">
           <div style="background:#0d1017;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px;display:grid;place-items:center;">
             <img src="${qrUrl}" alt="Payment QR" width="176" height="176" style="display:block;border-radius:8px;" />
           </div>
@@ -1127,11 +1136,15 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
                 <button type="button" class="cs-mini-copy" data-copy-val="${esc(cMeta.address)}">Copy</button>
               </div>
             </div>
+            ${cMeta.memo ? `<div>
+              <div style="font-size:11.5px;color:#8a8a91;margin-bottom:4px;">REQUIRED MEMO / TAG</div>
+              <div class="cs-crypto-addr-box"><code>${esc(cMeta.memo)}</code><button type="button" class="cs-mini-copy" data-copy-val="${esc(cMeta.memo)}">Copy</button></div>
+            </div>` : ''}
           </div>
         </div>
 
         <div id="cs-inv-status" style="padding:13px 16px;border-radius:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#fcd34d;font-size:13.5px;font-weight:600;">
-          ● Waiting for payment on ${esc(cMeta.network)}... you have 1 hour to complete this transfer. Checking blockchain every 6s.
+          ● Waiting for payment on ${esc(cMeta.network)}. Send the exact amount shown above using that network.
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(255,255,255,.07);">
@@ -1146,9 +1159,13 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         (() => {
           const orderId = ${JSON.stringify(ord.orderId)};
           const expiresAt = ${Number(ord.expiresAt || 0)};
+          const providerInvoice = ${providerInvoice};
           const explorerTx = ${JSON.stringify(cMeta.explorerTx || '')};
           const timerEl = document.getElementById('cs-inv-timer');
           const statusEl = document.getElementById('cs-inv-status');
+          const paymentDetails = document.getElementById('cs-inv-payment-details');
+          let paymentDetected = false;
+          let checking = false;
           const copyUrlBtn = document.getElementById('cs-copy-inv-url');
           if (copyUrlBtn) {
             copyUrlBtn.addEventListener('click', () => {
@@ -1163,8 +1180,11 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
             const m = Math.floor((rem % 3600) / 60);
             const s = rem % 60;
             if (timerEl) timerEl.textContent = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
-            if (rem <= 0 && statusEl) {
-              statusEl.textContent = '● This invoice has expired (1 hour window ended). Please create a new order.';
+            if (rem <= 0 && statusEl && !paymentDetected) {
+              if (providerInvoice && paymentDetails) paymentDetails.style.display = 'none';
+              statusEl.textContent = providerInvoice
+                ? '● The quote has ended. If you already sent payment, wait for confirmation. Otherwise, return to checkout for a new quote.'
+                : '● This invoice has expired. Please create a new order.';
               statusEl.style.color = '#f87171';
               statusEl.style.borderColor = 'rgba(239,68,68,.35)';
               statusEl.style.background = 'rgba(239,68,68,.12)';
@@ -1173,6 +1193,8 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
           tick();
           const tInt = setInterval(tick, 1000);
           const pInt = setInterval(async () => {
+            if (checking) return;
+            checking = true;
             try {
               const r = await fetch('/api/orders/' + encodeURIComponent(orderId), { credentials: 'same-origin' });
               const d = await r.json();
@@ -1181,21 +1203,27 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
                 clearInterval(tInt); clearInterval(pInt);
                 window.location.reload();
               } else if (d.status === 'detected' && statusEl) {
+                paymentDetected = true;
                 statusEl.style.background = 'rgba(77,163,255,.14)';
                 statusEl.style.borderColor = 'rgba(77,163,255,.4)';
                 statusEl.style.color = '#7cc2ff';
-                statusEl.innerHTML = '● Payment detected on chain! Waiting for confirmations... ' + (d.txHash && explorerTx ? '<a href="' + explorerTx + encodeURIComponent(d.txHash) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">View TX ↗</a>' : '');
+                if (providerInvoice) {
+                  statusEl.textContent = d.message || '● Payment detected. Waiting for NOWPayments to finalize it.';
+                } else {
+                  statusEl.innerHTML = '● Payment detected on chain! Waiting for confirmations... ' + (d.txHash && explorerTx ? '<a href="' + explorerTx + encodeURIComponent(d.txHash) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">View TX ↗</a>' : '');
+                }
               } else if (d.status === 'underpaid' && statusEl) {
+                paymentDetected = true;
                 statusEl.style.background = 'rgba(239,68,68,.12)';
                 statusEl.style.borderColor = 'rgba(239,68,68,.35)';
                 statusEl.style.color = '#fca5a5';
                 statusEl.textContent = d.message || 'Underpayment detected. Please contact support with your TX hash.';
-              } else if (d.orderStatus === 'expired' || d.status === 'expired') {
+              } else if (['expired', 'late_payment_review'].includes(d.orderStatus)) {
                 clearInterval(tInt); clearInterval(pInt);
                 window.location.reload();
               }
-            } catch {}
-          }, 6000);
+            } catch {} finally { checking = false; }
+          }, providerInvoice ? 12000 : 6000);
         })();
       </script>`
       : st === 'pending' && ord.paymentMethod === 'stripe'
@@ -1214,7 +1242,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         <div style="font-size:12px;color:#8a8a91;text-transform:uppercase;letter-spacing:.08em;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)}</div>
         <h2 style="margin:0;font-size:26px;">Invoice ${esc(st.toUpperCase().replace(/_/g, ' '))}</h2>
         <p style="margin:0;color:#8a8a91;font-size:14.5px;">
-          ${st === 'expired' ? 'The 1-hour payment window for this invoice has expired. Please place a fresh order in the store.' : st === 'late_payment_review' ? 'A late payment was detected after expiration and is queued for manual admin review.' : 'This order is no longer active.'}
+          ${st === 'expired' ? 'This payment is no longer active. If you already sent funds, contact support with your order number.' : st === 'late_payment_review' ? 'A late payment was detected after expiration and is queued for manual admin review.' : 'This order is no longer active.'}
         </p>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:8px;">
           <a href="/store/" class="cs-cta" style="width:auto;padding:0 22px;height:42px;text-decoration:none;display:inline-flex;align-items:center;">Back to store →</a>
@@ -1279,7 +1307,8 @@ async function settleOrder(orderId, metadata) {
         return { ok: false, status: 409, error: 'Order is not eligible for settlement.' };
       }
 
-      if (metadata.txHash && !await orderStore.reservePaymentTransaction(orderId, metadata.txHash, metadata.coin, metadata.amountReceived)) {
+      const paymentReference = metadata.paymentReference || metadata.txHash;
+      if (paymentReference && !await orderStore.reservePaymentTransaction(orderId, paymentReference, metadata.coin, metadata.amountReceived)) {
         return { ok: false, status: 409, error: 'Transaction has already been used for another order.' };
       }
 
@@ -1295,6 +1324,9 @@ async function settleOrder(orderId, metadata) {
         || !items.every((item) => item?.qty === 1 && typeof item.key === 'string' && item.key.trim())
         || new Set(items.map((item) => item.key)).size !== qty) {
         throw new Error('Incomplete license delivery');
+      }
+      if (metadata.source === 'nowpayments' && !await orderStore.checkIssuedLicenses(order, items)) {
+        throw new Error('NOWPayments license delivery did not match inventory');
       }
 
       const paid = await orderStore.markOrderPaid(orderId, { ...metadata, issuedItems: items });
@@ -1314,8 +1346,8 @@ async function settleOrder(orderId, metadata) {
   }
 }
 
-async function finalizePaidOrder(orderId, { actor, source, txHash = null, coin = null, amountReceived = null, note = '', isAdminOverride = false }) {
-  const paidRes = await settleOrder(orderId, { actor, source, txHash, coin, amountReceived, note, isAdminOverride });
+async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymentReference = null, coin = null, amountReceived = null, note = '', isAdminOverride = false }) {
+  const paidRes = await settleOrder(orderId, { actor, source, txHash, paymentReference, coin, amountReceived, note, isAdminOverride });
   if (!paidRes.ok) return paidRes;
   const newBalance = paidRes.newBalance || 0;
   const ord = paidRes.order;
@@ -1356,6 +1388,48 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, coin =
   }
 
   return { ok: true, alreadyPaid: paidRes.alreadyPaid, order: ord, newBalance };
+}
+
+const nowPaymentChecks = new Map();
+async function syncNowPayment(order) {
+  const existing = nowPaymentChecks.get(order.orderId);
+  if (existing) return existing;
+  const check = (async () => {
+    await orderStore.recordCryptoCheck(order.orderId);
+    const payment = await nowPayments.getPayment(order);
+    if (payment.status === 'finished') {
+      if (order.status === 'expired') {
+        await orderStore.updateOrderStatus(order.orderId, 'late_payment_review', {
+          actor: 'nowpayments', note: 'NOWPayments confirmed a payment after expiry.',
+        });
+        return { status: 'late_payment_review' };
+      }
+      const result = await finalizePaidOrder(order.orderId, {
+        actor: 'nowpayments',
+        source: 'nowpayments',
+        coin: order.crypto.coin,
+        paymentReference: 'nowpayments:' + order.crypto.paymentId,
+        amountReceived: payment.received,
+        note: 'NOWPayments confirmed the full crypto payment.',
+      });
+      if (!result.ok) {
+        return { status: 'detected', retry: true, message: 'Payment received. License delivery is pending.' };
+      }
+    } else if (payment.status === 'expired' && order.status === 'pending') {
+      await orderStore.updateOrderStatus(order.orderId, 'expired', {
+        actor: 'nowpayments', note: 'NOWPayments status: ' + payment.providerStatus,
+      });
+    } else if (payment.status === 'underpaid') {
+      payment.message = 'NOWPayments received less than the required amount. Contact support with your order number before sending more.';
+    }
+    return payment;
+  })();
+  nowPaymentChecks.set(order.orderId, check);
+  try {
+    return await check;
+  } finally {
+    nowPaymentChecks.delete(order.orderId);
+  }
 }
 
 async function verifyAndFulfillStripeSession(orderId, sessionId) {
@@ -1750,6 +1824,42 @@ async function handleRequest(req, res) {
   // AUTHORITATIVE ORDER, INVOICE, PAYMENT, WEBHOOK & SIGNED DOWNLOAD FLOW
   // =========================================================================
 
+  if (pathname === nowWebhookPath && req.method === 'POST') {
+    const reply = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(body));
+    };
+    if (!nowPayments.enabled) return reply(503, { ok: false });
+    const rate = sec.checkRateLimit('nowpayments-ipn:' + adminHandler.getClientIp(req), 200, 60_000);
+    if (!rate.allowed) return reply(429, { ok: false });
+    let payload;
+    try {
+      payload = JSON.parse((await readBody(req, 64 * 1024)).toString('utf8'));
+      if (!nowPayments.verifyIpn(payload, req.headers['x-nowpayments-sig'])) return reply(400, { ok: false });
+    } catch {
+      return reply(400, { ok: false });
+    }
+
+    try {
+      const id = nowPaymentId(payload.payment_id);
+      if (!id || !/^ORD-[A-Z0-9-]+$/.test(payload.order_id || '')) return reply(200, { ok: true, ignored: true });
+      const order = await orderStore.getOrder(payload.order_id);
+      if (!order) return reply(503, { ok: false });
+      if (order.paymentMethod !== 'crypto' || order.crypto?.provider !== 'nowpayments'
+          || order.crypto.paymentId !== id || !['pending', 'expired'].includes(order.status)) {
+        return reply(200, { ok: true, ignored: true });
+      }
+      const result = await syncNowPayment(order);
+      if (result.retry || (payload.payment_status === 'finished' && ['pending', 'detected'].includes(result.status))) {
+        return reply(503, { ok: false });
+      }
+      return reply(200, { ok: true });
+    } catch (error) {
+      console.warn('[NOWPayments IPN]', error.code || error.name);
+      return reply(503, { ok: false });
+    }
+  }
+
   // 1. Create Pending Order + Invoice BEFORE Payment (Crypto or Invoice Checkout)
   if ((pathname === '/api/crypto/create-invoice' || pathname === '/api/orders/checkout') && req.method === 'POST') {
     try {
@@ -1785,14 +1895,14 @@ async function handleRequest(req, res) {
         return res.end(JSON.stringify({ ok: false, error: 'Your account is suspended.' }));
       }
 
-      const selCoin = cryptoPay.COIN_META[String(coin || 'LTC').toUpperCase()]
-        ? String(coin || 'LTC').toUpperCase()
-        : 'LTC';
-      const addrs = cryptoPay.getConfiguredAddresses();
-      const targetAddress = addrs[selCoin];
-      if (!targetAddress) {
+      if (!nowPayments.enabled) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Crypto checkout is temporarily unavailable.' }));
+      }
+      const selCoin = String(coin || 'LTC').toUpperCase();
+      if (!Object.hasOwn(nowCurrencies, selCoin)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: `${cryptoPay.COIN_META[selCoin].name} payment is currently unavailable.` }));
+        return res.end(JSON.stringify({ ok: false, error: 'Select a supported cryptocurrency.' }));
       }
 
       // Server-side authoritative pricing preview for coupon validation (NEVER trust client prices)
@@ -1800,6 +1910,10 @@ async function handleRequest(req, res) {
       if (!resolvedCheck.ok) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: false, error: resolvedCheck.error }));
+      }
+      if (!await orderStore.checkLicenseStock(resolvedCheck.items)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Not enough license keys are in stock.' }));
       }
       const previewSubEur = Math.round(resolvedCheck.items.reduce((s, it) => s + it.lineTotalEur, 0) * 100) / 100;
       const previewAfterCrypto = Math.max(0, Math.round(previewSubEur * 0.95 * 100) / 100);
@@ -1820,14 +1934,7 @@ async function handleRequest(req, res) {
         }
       }
 
-      const eurPrices = await cryptoPay.fetchLiveEurPrices();
-      const coinRateEur = eurPrices[selCoin];
       const meta = cryptoPay.COIN_META[selCoin];
-
-      if (!Number.isFinite(coinRateEur) || coinRateEur <= 0) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ ok: false, error: 'Crypto pricing is temporarily unavailable.' }));
-      }
 
       const created = await orderStore.createPendingOrder({
         cartItems: items,
@@ -1841,13 +1948,11 @@ async function handleRequest(req, res) {
         couponCode: appliedCoupon,
         couponDiscountEur: promoDisc,
         cryptoDiscountPct: 5,
-        getCryptoMeta: async (totalEur) => ({
+        getCryptoMeta: async ({ orderId, totalEur }) => ({
+          ...await nowPayments.createPayment({ orderId, totalEur, coin: selCoin }),
           coin: selCoin,
           coinName: meta.name,
           network: meta.network,
-          address: targetAddress,
-          expectedAmount: cryptoPay.computeUniqueAmount(totalEur, coinRateEur, selCoin, await orderStore.getPreviouslyIssuedCryptoAmounts(selCoin)),
-          coinRateEur,
           uriPrefix: meta.uriPrefix,
           explorerTx: meta.explorerTx,
         }),
@@ -1861,7 +1966,7 @@ async function handleRequest(req, res) {
 
       const ord = created.order;
       if (cookies.sc_ref) await affiliateStore.attachOrderRef(ord.orderId, cookies.sc_ref).catch(() => {});
-      const expectedAmount = ord.crypto.expectedAmount;
+      const { expectedAmount, address: targetAddress, memo } = ord.crypto;
       const totalFormatted = fmt(ord.totalEur / CURRENCIES.EUR.rate, ord.currency);
 
       // Fire Pending Order Discord Webhook
@@ -1895,6 +2000,7 @@ async function handleRequest(req, res) {
           network: meta.network,
           address: targetAddress,
           expectedAmount,
+          memo,
           totalEur: ord.totalEur,
           totalFormatted,
           expiresAt: ord.expiresAt,
@@ -1905,8 +2011,11 @@ async function handleRequest(req, res) {
         },
       }));
     } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'Could not create invoice.') }));
+      res.writeHead(err.belowMinimum ? 422 : 503, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        ok: false,
+        error: err.belowMinimum ? 'This order is below the payment minimum for this network. Choose another coin.' : 'Could not create a crypto invoice. Try again shortly or choose another payment method.',
+      }));
     }
   }
 
@@ -1924,8 +2033,14 @@ async function handleRequest(req, res) {
         return res.end(JSON.stringify({ ok: false, error: 'Order not found.' }));
       }
 
-      // If pending OR expired crypto order, check blockchain live (with single-use TX hash check)
-      if ((ord.status === 'pending' || ord.status === 'expired') && ord.paymentMethod === 'crypto' && ord.crypto) {
+      if (ord.status === 'pending' && ord.paymentMethod === 'crypto' && ord.crypto?.provider === 'nowpayments') {
+        const payment = await syncNowPayment(ord).catch(() => null);
+        if (payment && ['underpaid', 'detected'].includes(payment.status)) {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify({ ok: true, status: payment.status, orderStatus: ord.status, message: payment.message }));
+        }
+      // Old invoices retain their blockchain verification path.
+      } else if (['pending', 'expired'].includes(ord.status) && ord.paymentMethod === 'crypto' && ord.crypto && !ord.crypto.provider) {
         const check = await cryptoPay.checkBlockchainPayment(
           {
             coin: ord.crypto.coin,
@@ -2768,6 +2883,13 @@ async function pollPendingCryptoInvoices() {
     const pending = await orderStore.listPendingCryptoOrders(20);
     for (const ord of pending) {
       if (!ord.crypto || !ord.crypto.address || !ord.crypto.expectedAmount) continue;
+      if (ord.crypto.provider === 'nowpayments') {
+        if (nowPayments.enabled) {
+          await syncNowPayment(ord).catch((error) => console.warn('[NOWPayments poll]', error.code || error.name));
+        }
+        continue;
+      }
+      await orderStore.recordCryptoCheck(ord.orderId);
       const check = await cryptoPay.checkBlockchainPayment(
         {
           coin: ord.crypto.coin,

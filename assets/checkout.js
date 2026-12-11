@@ -445,7 +445,7 @@
         }
       }
 
-      // LIVE NON-CUSTODIAL CRYPTO FLOW (LTC, SOL, USDT ERC-20, ETH, BTC)
+      // Crypto payment details are rendered on the same-site invoice.
       if (state.method === 'crypto') {
         try {
           const invResp = await fetch('/api/crypto/create-invoice', {
@@ -469,102 +469,11 @@
             return;
           }
 
-          const inv = invData.invoice;
-          if (inv && inv.invoiceUrl) {
-            window.location.href = inv.invoiceUrl;
-            return;
+          const invoiceUrl = invData.invoice?.invoiceUrl;
+          if (!/^\/invoice\/[A-Z0-9-]+$/.test(invoiceUrl || '')) {
+            throw new Error('Checkout did not return a local invoice.');
           }
-          const qrData = inv.coin === 'USDT'
-            ? inv.address
-            : `${inv.uriPrefix}:${esc(inv.address)}?amount=${inv.expectedAmount}`;
-          const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=0d1017&color=f4f5f8&data=${encodeURIComponent(qrData)}`;
-
-          const grid = document.getElementById('cs-co-grid');
-          if (grid) {
-            grid.outerHTML = `
-              <section id="cs-crypto-invoice-view" class="cs-card" style="max-width:640px;margin:0 auto;display:grid;gap:18px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                  <div>
-                    <div style="font-size:12px;color:#7cc2ff;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">Order #${esc(inv.orderId)} · ${esc(inv.network)}</div>
-                    <h2 style="margin:4px 0 0;font-size:22px;">Send ${esc(inv.coinName)}</h2>
-                  </div>
-                  <span id="cs-inv-timer" style="padding:6px 12px;border-radius:999px;background:rgba(77,163,255,.12);border:1px solid rgba(77,163,255,.32);color:#7cc2ff;font-weight:700;font-size:13px;">30:00</span>
-                </div>
-
-                <div style="display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px;align-items:center;">
-                  <div style="background:#0d1017;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px;display:grid;place-items:center;">
-                    <img src="${qrUrl}" alt="Payment QR" width="170" height="170" style="display:block;border-radius:8px;" />
-                  </div>
-                  <div style="display:grid;gap:12px;min-width:0;">
-                    <div>
-                      <div style="font-size:11.5px;color:#8a8a91;margin-bottom:4px;">EXACT AMOUNT TO SEND (${inv.totalFormatted} · -5% included)</div>
-                      <div class="cs-crypto-addr-box" style="margin:0;">
-                        <code style="font-size:16px;color:#4da3ff;font-weight:700;">${inv.expectedAmount} ${inv.coin}</code>
-                        <button type="button" class="cs-mini-copy" data-copy-val="${inv.expectedAmount}">Copy</button>
-                      </div>
-                    </div>
-                    <div>
-                      <div style="font-size:11.5px;color:#8a8a91;margin-bottom:4px;">${inv.network.toUpperCase()} ADDRESS</div>
-                      <div class="cs-crypto-addr-box" style="margin:0;">
-                        <code style="font-size:12.5px;word-break:break-all;">${esc(inv.address)}</code>
-                        <button type="button" class="cs-mini-copy" data-copy-val="${esc(inv.address)}">Copy</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div id="cs-inv-status" style="padding:12px 14px;border-radius:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:#fcd34d;font-size:13px;font-weight:600;">
-                  ● Waiting for payment on ${inv.network}... checking blockchain automatically every 6s.
-                </div>
-                <p style="margin:0;font-size:12px;color:#8a8a91;">
-                  Send the <strong>exact amount</strong> shown above in a single transaction on the <strong>${inv.network}</strong> network. Your keys will unlock automatically the moment your transfer confirms.
-                </p>
-              </section>`;
-
-            document.querySelectorAll('[data-copy-val]').forEach((btn) => {
-              btn.addEventListener('click', () => {
-                navigator.clipboard?.writeText(btn.getAttribute('data-copy-val')).catch(() => {});
-                btn.textContent = 'Copied!';
-                setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
-              });
-            });
-
-            // Countdown + live 6s blockchain poller
-            const timerEl = document.getElementById('cs-inv-timer');
-            const statusEl = document.getElementById('cs-inv-status');
-            const tickInt = setInterval(() => {
-              const remSec = Math.max(0, Math.floor((inv.expiresAt - Date.now()) / 1000));
-              const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
-              const ss = String(remSec % 60).padStart(2, '0');
-              if (timerEl) timerEl.textContent = `${mm}:${ss}`;
-              if (remSec <= 0) clearInterval(tickInt);
-            }, 1000);
-
-            const pollInt = setInterval(async () => {
-              try {
-                const sr = await fetch(`/api/crypto/status/${encodeURIComponent(inv.orderId)}`, { credentials: 'same-origin' });
-                const sd = await sr.json();
-                if (!sr.ok || !sd.ok) return;
-                if (sd.status === 'confirmed' && sd.order) {
-                  clearInterval(pollInt);
-                  clearInterval(tickInt);
-                  renderDeliveredVault(sd.order);
-                } else if (sd.status === 'detected' && statusEl) {
-                  statusEl.style.background = 'rgba(77,163,255,.14)';
-                  statusEl.style.borderColor = 'rgba(77,163,255,.38)';
-                  statusEl.style.color = '#7cc2ff';
-                  statusEl.innerHTML = `● Payment detected on ${esc(inv.network)}! Waiting for 1 confirmation... ${sd.txHash ? `<a href="${esc(inv.explorerTx)}${encodeURIComponent(sd.txHash)}" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">View TX ↗</a>` : ''}`;
-                } else if (sd.status === 'expired' && statusEl) {
-                  clearInterval(pollInt);
-                  clearInterval(tickInt);
-                  statusEl.style.background = 'rgba(239,68,68,.12)';
-                  statusEl.style.borderColor = 'rgba(239,68,68,.35)';
-                  statusEl.style.color = '#fca5a5';
-                  statusEl.textContent = 'Invoice expired (30 min limit). Reload the page to create a fresh invoice.';
-                }
-              } catch {}
-            }, 6000);
-          }
+          window.location.assign(invoiceUrl);
           return;
         } catch {
           payBtn.disabled = false;
