@@ -49,9 +49,13 @@ test('creates an on-site, server-priced payment and verifies the provider respon
   assert.equal(crypto.address, address);
   assert.equal(crypto.expectedAmount, '10.800001');
   const order = { orderId, totalEur: 10, crypto };
-  state = { ...quoted, payment_status: 'finished', actually_paid: 10.8 };
+  state = { ...quoted, payment_status: 'finished', actually_paid: '10.800000999999999999' };
   assert.equal((await provider.getPayment(order)).status, 'underpaid');
-  state = { ...state, actually_paid: 10.800001 };
+  state = { ...state, actually_paid: '10.800001', pay_amount: '10.800002' };
+  assert.equal((await provider.getPayment(order)).status, 'underpaid');
+  state = { ...state, pay_amount: quoted.pay_amount, actually_paid_currency: 'usdttrc20' };
+  assert.equal((await provider.getPayment(order)).status, 'wrong_asset');
+  state = { ...state, actually_paid_currency: quoted.pay_currency };
   assert.equal((await provider.getPayment(order)).status, 'finished');
   state = { ...state, pay_currency: 'usdttrc20' };
   await assert.rejects(provider.getPayment(order), /does not match/);
@@ -60,12 +64,28 @@ test('creates an on-site, server-priced payment and verifies the provider respon
   await assert.rejects(createNowPayments({ apiKey: key }).createPayment({ coin: 'USDT' }), /not configured/);
 });
 
-test('same-site checkout releases the stocked variant once, after a verified completed payment', async (t) => {
+test('rejects below-minimum live orders before creating an invoice', async () => {
+  const calls = [];
+  const provider = createNowPayments({
+    apiKey: key, ipnSecret: secret, siteUrl: site,
+    fetchImpl: async (url, opts) => {
+      calls.push(opts.method);
+      assert.equal(url, 'https://api.nowpayments.io/v1/min-amount?currency_from=ltc&fiat_equivalent=eur&is_fixed_rate=true');
+      return Response.json({ fiat_equivalent: 4.54801834 });
+    },
+  });
+  await assert.rejects(provider.createPayment({ orderId, totalEur: 0.95, coin: 'LTC' }), {
+    belowMinimum: true, minimumEur: 4.55,
+  });
+  assert.deepEqual(calls, ['GET']);
+});
+
+test('checkout releases the stocked variant once for each verified payment provider', async (t) => {
   const csrf = 'a'.repeat(48);
   const sid = 'b'.repeat(48);
   const customer = { Cookie: 'core_csrf=' + csrf + '; hydro_sid=' + sid, 'X-CSRF-Token': csrf };
-  const items = [{ id: '/test/::day', title: 'Test Product', route: '/test/', variantLabel: '1 Day', qty: 1, lineTotalEur: 10 }];
-  const delivered = [{ ...items[0], key: 'FIXTURE-KEY-FOR-ONE-DAY' }];
+  const items = [{ id: '/test/::day', title: 'Test Product', route: '/test/', variantLabel: '1 Day', qty: 1, lineTotalEur: 10, unitUsd: 10 }];
+  const delivered = [{ ...items[0], key: 'FIXTURE-KEY-FOR-ONE-DAY-' + 'A'.repeat(60) }];
   let server;
   let order;
   let stock = false;
@@ -73,6 +93,14 @@ test('same-site checkout releases the stocked variant once, after a verified com
   let settlements = 0;
   let issueWrongVariant = false;
   let state = quoted;
+  const stripeSecret = 'whsec_fixture';
+  const stripeSdk = require('stripe')('sk_test_fixture');
+  const stripeSession = {
+    id: 'cs_test_fixture', mode: 'payment', payment_status: 'unpaid', currency: 'eur', amount_total: 1000,
+    client_reference_id: orderId, url: 'https://checkout.stripe.com/fixture',
+  };
+  let stripeStatus = stripeSession;
+  const events = new Set();
   const store = {
     loadCart: async () => items,
     updateCart: async () => {},
@@ -80,8 +108,8 @@ test('same-site checkout releases the stocked variant once, after a verified com
     checkLicenseStock: async () => stock,
     checkIssuedLicenses: async (entry, keys) => entry.orderId === orderId && keys[0]?.variantLabel === '1 Day',
     createPendingOrder: async (input) => {
-      assert.equal(input.cryptoDiscountPct, 5);
-      const crypto = await input.getCryptoMeta({ orderId, totalEur: 10 });
+      assert.equal(input.cryptoDiscountPct, input.paymentMethod === 'crypto' ? 5 : 0);
+      const crypto = await input.getCryptoMeta?.({ orderId, totalEur: 10 });
       order = { ...input, orderId, totalEur: 10, crypto, status: 'pending', invoiceNumber: 'TEST-1',
         expiresAt: Date.now() + 60_000, createdAt: Date.now(), items };
       return { ok: true, order };
@@ -90,13 +118,17 @@ test('same-site checkout releases the stocked variant once, after a verified com
     lockOrder: async () => order,
     canAccessOrder: (entry, viewer) => entry.sessionId === viewer.sessionId,
     recordCryptoCheck: async () => {},
+    appendAuditLog: async () => {},
+    isWebhookProcessed: async (id) => events.has(id),
+    claimWebhookEvent: async (id) => events.add(id),
     reservePaymentTransaction: async (id, reference) => {
       assert.equal(id, orderId);
-      assert.equal(reference, 'nowpayments:' + quoted.payment_id);
+      assert.equal(reference, order.paymentMethod === 'stripe' ? stripeSession.id : 'nowpayments:' + quoted.payment_id);
       return true;
     },
     markOrderPaid: async (id, metadata) => {
       assert.deepEqual(metadata.issuedItems, delivered);
+      if (order.paymentMethod === 'stripe') assert.equal(metadata.verifiedStripe, true);
       order = { ...order, status: 'paid', deliveredItems: metadata.issuedItems };
       return { ok: true, order };
     },
@@ -107,6 +139,20 @@ test('same-site checkout releases the stocked variant once, after a verified com
   const overrides = {
     fs: { ...localRequire('fs'), existsSync: (file) => !String(file).endsWith('.env') && localRequire('fs').existsSync(file) },
     http: { createServer: (handler) => (server = http.createServer(handler)) },
+    stripe: function StripeFixture() {
+      return {
+        webhooks: stripeSdk.webhooks,
+        checkout: { sessions: {
+          create: async (params) => {
+            assert.equal(params.mode, 'payment');
+            assert.equal(params.client_reference_id, orderId);
+            assert.equal(params.line_items[0].price_data.unit_amount, 1000);
+            return stripeSession;
+          },
+          retrieve: async () => stripeStatus,
+        } },
+      };
+    },
     './lib/security': { ...localRequire('./lib/security'), sendTransactionalEmail: async () => ({}), signOrderAccessToken: () => 'fixture' },
     './lib/db': { createDatabase: () => ({
       runTx: (work) => work(),
@@ -135,14 +181,63 @@ test('same-site checkout releases the stocked variant once, after a verified com
   vm.runInNewContext(readFileSync(entry, 'utf8'), {
     __dirname: path.dirname(entry),
     require: (id) => Object.hasOwn(overrides, id) ? overrides[id] : localRequire(id),
-    process: { env: { PORT: '0', SITE_URL: site, NOWPAYMENTS_API_KEY: key, NOWPAYMENTS_IPN_SECRET: secret, NOWPAYMENTS_SANDBOX: 'true' } },
+    process: { env: {
+      PORT: '0', SITE_URL: site, NOWPAYMENTS_API_KEY: key, NOWPAYMENTS_IPN_SECRET: secret, NOWPAYMENTS_SANDBOX: 'true',
+      STRIPE_SECRET_KEY: 'sk_test_fixture', STRIPE_WEBHOOK_SECRET: stripeSecret,
+    } },
     fetch: async () => { throw new Error('Tests may not send outbound requests'); },
     console: { log() {}, warn() {}, error() {} },
-    setInterval, URL, Buffer,
+    setInterval, setTimeout, clearTimeout, URL, Buffer,
   }, { filename: entry });
   t.after(() => new Promise((resolve) => server.close(resolve)));
   if (!server.listening) await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
   const origin = 'http://127.0.0.1:' + server.address().port;
+  const chrome = process.env.CHECKOUT_TEST_CHROME;
+  let page;
+  if (chrome) {
+    const browser = await require('puppeteer-core').launch({ executablePath: chrome, headless: true });
+    t.after(() => browser.close());
+    const context = browser.defaultBrowserContext();
+    await context.setCookie({ name: 'hydro_sid', value: sid, url: origin });
+    page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', (request) => {
+      if (request.url().startsWith(origin + '/')) request.continue();
+      else request.abort();
+    });
+  }
+  async function checkLayout(route, selectors) {
+    if (!page) return;
+    for (const width of [320, 375, 390, 430, 1024]) {
+      await page.setViewport({ width, height: 800, isMobile: width < 500, hasTouch: width < 500 });
+      await page.goto(origin + route);
+      const sizing = await page.evaluate((targets) => {
+        const viewport = document.documentElement.clientWidth;
+        const bounds = targets.map((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return { selector, missing: true };
+          const rect = element.getBoundingClientRect();
+          return {
+            selector, left: rect.left, right: rect.right, height: rect.height,
+            overflow: element.scrollWidth > element.clientWidth + 1,
+          };
+        });
+        const pageWidth = document.documentElement.scrollWidth;
+        const overflow = pageWidth > viewport + 1
+          ? Array.from(document.querySelectorAll('body *')).flatMap((element) => {
+              const {right} = element.getBoundingClientRect();
+              return right > viewport + 1 ? [element.getAttribute('class') || element.tagName] : [];
+            }).slice(0, 25)
+          : [];
+        return { viewport, pageWidth, bounds, overflow };
+      }, selectors);
+      assert.ok(sizing.viewport === width && sizing.pageWidth <= width + 1, JSON.stringify({ width, route, sizing }));
+      for (const box of sizing.bounds) {
+        assert.ok(!box.missing && box.left >= -1 && box.right <= width + 1 && !box.overflow, JSON.stringify({ width, route, box }));
+        if (width < 500 && /copy/.test(box.selector)) assert.ok(box.height >= 44, JSON.stringify(box));
+      }
+    }
+  }
   const checkout = () => fetch(origin + '/api/crypto/create-invoice', {
     method: 'POST', headers: customer, body: JSON.stringify({ email: 'buyer@example.test', coin: 'USDT' }),
   });
@@ -160,6 +255,8 @@ test('same-site checkout releases the stocked variant once, after a verified com
   const pendingHtml = await (await fetch(origin + invoice.invoiceUrl, { headers: customer })).text();
   assert.ok(pendingHtml.includes(address) && pendingHtml.includes('10.800001'));
   assert.ok(!pendingHtml.includes(delivered[0].key));
+  await checkLayout('/store/cart/', ['.cs-co-grid', '.cs-pay-grid', '.cs-coin-row']);
+  await checkLayout(invoice.invoiceUrl, ['.cs-invoice-qr', '.cs-crypto-addr-box code', '.cs-mini-copy']);
   state = { ...quoted, payment_status: 'partially_paid', actually_paid: 9 };
   assert.equal((await ipn(state)).status, 200);
   assert.equal(settlements, 0);
@@ -177,4 +274,31 @@ test('same-site checkout releases the stocked variant once, after a verified com
   const delivery = await (await fetch(origin + '/api/orders/' + orderId, { headers: customer })).json();
   assert.equal(delivery.status, 'confirmed');
   assert.equal(delivery.order.items[0].key, delivered[0].key);
+
+  const card = await fetch(origin + '/api/stripe/create-checkout', {
+    method: 'POST', headers: customer, body: JSON.stringify({ email: 'buyer@example.test' }),
+  });
+  assert.equal(card.status, 200);
+  assert.equal((await card.json()).url, stripeSession.url);
+  await checkLayout(invoice.invoiceUrl, ['.cs-invoice-message', '.cs-invoice-message .cs-cta']);
+  const stripeIpn = (id, session, invalidSignature = false) => {
+    const body = JSON.stringify({ id, type: 'checkout.session.completed', data: { object: session } });
+    const signature = stripeSdk.webhooks.generateTestHeaderString({ payload: body, secret: stripeSecret });
+    return fetch(origin + '/api/webhooks/stripe', {
+      method: 'POST', headers: { 'Stripe-Signature': invalidSignature ? 'invalid' : signature }, body,
+    });
+  };
+  assert.equal((await stripeIpn('evt_unpaid', stripeStatus)).status, 200);
+  stripeStatus = { ...stripeSession, payment_status: 'paid', amount_total: 999 };
+  assert.equal((await stripeIpn('evt_wrong_amount', stripeStatus)).status, 400);
+  stripeStatus = { ...stripeStatus, amount_total: 1000 };
+  assert.equal((await stripeIpn('evt_paid', stripeStatus, true)).status, 400);
+  assert.equal(settlements, 2);
+  order.status = 'expired'; // An older local invoice expired before the Stripe payment completed.
+  assert.equal((await stripeIpn('evt_paid', stripeStatus)).status, 200);
+  assert.equal((await stripeIpn('evt_paid', stripeStatus)).status, 200);
+  assert.equal(settlements, 3);
+  const paidCard = await (await fetch(origin + invoice.invoiceUrl, { headers: customer })).text();
+  assert.ok(paidCard.includes(delivered[0].key));
+  await checkLayout(invoice.invoiceUrl, ['.cs-key-box code', '.cs-copy-btn', '.cs-success-actions']);
 });

@@ -518,7 +518,7 @@ function renderCheckoutPage(items, currency, user = null) {
       </div>`;
 
   const mainHtml = `
-    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue18">
+    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue24">
     <main class="cs-checkout" id="cs-checkout-app" data-currency="${esc(currency)}" data-items="${itemsJson}" data-auth="${user ? '1' : '0'}">
       <div class="cs-co-top">
         <div>
@@ -818,7 +818,7 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
   const tailScripts = footerStart !== -1 ? shellBottom.slice(shellBottom.indexOf('</footer>') + 9) : shellBottom;
 
   const mainHtml = `
-    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue18">
+    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue24">
     <link rel="stylesheet" href="/assets/account.css?v=coreblue14">
     <main class="cs-acc-page" data-currency="${esc(currency)}">
       <!-- 1:1 Hero Account Card -->
@@ -1093,7 +1093,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
                 <strong>${esc(it.title)}</strong>
                 <span>${esc(it.variantLabel || 'Standard')} · Qty ${esc(it.qty || 1)}</span>
               </div>
-              <div class="cs-key-code">
+              <div class="cs-key-box">
                 <code>${esc(it.key)}</code>
                 <button type="button" class="cs-copy-btn" data-copy-val="${esc(it.key)}">Copy key</button>
               </div>
@@ -1108,7 +1108,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
       </section>`
     : st === 'pending' && cMeta
       ? `
-      <section id="cs-invoice-live" class="cs-card" style="max-width:700px;margin:0 auto;display:grid;gap:20px;">
+      <section id="cs-invoice-live" class="cs-card cs-invoice-live">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div>
             <div style="font-size:12px;color:#7cc2ff;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)} · ${esc(cMeta.network)}</div>
@@ -1117,9 +1117,9 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
           <span id="cs-inv-timer" title="Time remaining on this quote" style="padding:7px 14px;border-radius:999px;background:rgba(77,163,255,.12);border:1px solid rgba(77,163,255,.35);color:#7cc2ff;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;"></span>
         </div>
 
-        <div id="cs-inv-payment-details" style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;align-items:center;">
-          <div style="background:#0d1017;border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:12px;display:grid;place-items:center;">
-            <img src="${qrUrl}" alt="Payment QR" width="176" height="176" style="display:block;border-radius:8px;" />
+        <div id="cs-inv-payment-details" class="cs-invoice-payment-details">
+          <div class="cs-invoice-qr">
+            <img src="${qrUrl}" alt="Payment QR" width="176" height="176" />
           </div>
           <div style="display:grid;gap:14px;min-width:0;">
             <div>
@@ -1132,7 +1132,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
             <div>
               <div style="font-size:11.5px;color:#8a8a91;margin-bottom:4px;">${esc(cMeta.network.toUpperCase())} ADDRESS</div>
               <div class="cs-crypto-addr-box" style="margin:0;">
-                <code style="font-size:12.5px;word-break:break-all;">${esc(cMeta.address)}</code>
+                <code>${esc(cMeta.address)}</code>
                 <button type="button" class="cs-mini-copy" data-copy-val="${esc(cMeta.address)}">Copy</button>
               </div>
             </div>
@@ -1212,7 +1212,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
                 } else {
                   statusEl.innerHTML = '● Payment detected on chain! Waiting for confirmations... ' + (d.txHash && explorerTx ? '<a href="' + explorerTx + encodeURIComponent(d.txHash) + '" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline;">View TX ↗</a>' : '');
                 }
-              } else if (d.status === 'underpaid' && statusEl) {
+              } else if (['underpaid', 'wrong_asset'].includes(d.status) && statusEl) {
                 paymentDetected = true;
                 statusEl.style.background = 'rgba(239,68,68,.12)';
                 statusEl.style.borderColor = 'rgba(239,68,68,.35)';
@@ -1228,7 +1228,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
       </script>`
       : st === 'pending' && ord.paymentMethod === 'stripe'
       ? `
-      <section class="cs-card" style="max-width:620px;margin:0 auto;text-align:center;display:grid;gap:14px;padding:34px;">
+      <section class="cs-card cs-invoice-message">
         <div style="font-size:12px;color:#7cc2ff;text-transform:uppercase;letter-spacing:.08em;font-weight:700;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)}</div>
         <h2 style="margin:0;font-size:26px;">Awaiting Stripe Card Payment</h2>
         <p style="margin:0;color:#8a8a91;font-size:14.5px;">This order has not been paid yet (${esc(totalFormatted)}). If you just completed payment, refresh in a few seconds — otherwise return to checkout to complete your payment.</p>
@@ -1238,7 +1238,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         </div>
       </section>`
       : `
-      <section class="cs-card" style="max-width:620px;margin:0 auto;text-align:center;display:grid;gap:14px;padding:34px;">
+      <section class="cs-card cs-invoice-message">
         <div style="font-size:12px;color:#8a8a91;text-transform:uppercase;letter-spacing:.08em;">${esc(ord.invoiceNumber)} · Order #${esc(ord.orderId)}</div>
         <h2 style="margin:0;font-size:26px;">Invoice ${esc(st.toUpperCase().replace(/_/g, ' '))}</h2>
         <p style="margin:0;color:#8a8a91;font-size:14.5px;">
@@ -1251,7 +1251,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
       </section>`;
 
   const mainHtml = `
-    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue17">
+    <link rel="stylesheet" href="/assets/checkout.css?v=coreblue24">
     <main class="cs-checkout" style="padding-top:34px;padding-bottom:64px;">
       ${bodyHtml}
       <script>
@@ -1303,7 +1303,9 @@ async function settleOrder(orderId, metadata) {
       const order = await orderStore.lockOrder(orderId);
       if (!order) return { ok: false, status: 404, error: 'Order not found.' };
       if (order.status === 'paid') return { ok: true, alreadyPaid: true, order };
-      if (order.status !== 'pending' && !(metadata.isAdminOverride && order.status === 'late_payment_review')) {
+      const verifiedExpiredStripe = metadata.verifiedStripe && order.paymentMethod === 'stripe' && order.status === 'expired';
+      if (order.status !== 'pending' && !verifiedExpiredStripe
+          && !(metadata.isAdminOverride && order.status === 'late_payment_review')) {
         return { ok: false, status: 409, error: 'Order is not eligible for settlement.' };
       }
 
@@ -1325,8 +1327,8 @@ async function settleOrder(orderId, metadata) {
         || new Set(items.map((item) => item.key)).size !== qty) {
         throw new Error('Incomplete license delivery');
       }
-      if (metadata.source === 'nowpayments' && !await orderStore.checkIssuedLicenses(order, items)) {
-        throw new Error('NOWPayments license delivery did not match inventory');
+      if ((metadata.source === 'nowpayments' || metadata.verifiedStripe) && !await orderStore.checkIssuedLicenses(order, items)) {
+        throw new Error('License delivery did not match inventory');
       }
 
       const paid = await orderStore.markOrderPaid(orderId, { ...metadata, issuedItems: items });
@@ -1346,8 +1348,8 @@ async function settleOrder(orderId, metadata) {
   }
 }
 
-async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymentReference = null, coin = null, amountReceived = null, note = '', isAdminOverride = false }) {
-  const paidRes = await settleOrder(orderId, { actor, source, txHash, paymentReference, coin, amountReceived, note, isAdminOverride });
+async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymentReference = null, coin = null, amountReceived = null, note = '', isAdminOverride = false, verifiedStripe = false }) {
+  const paidRes = await settleOrder(orderId, { actor, source, txHash, paymentReference, coin, amountReceived, note, isAdminOverride, verifiedStripe });
   if (!paidRes.ok) return paidRes;
   const newBalance = paidRes.newBalance || 0;
   const ord = paidRes.order;
@@ -1421,6 +1423,8 @@ async function syncNowPayment(order) {
       });
     } else if (payment.status === 'underpaid') {
       payment.message = 'NOWPayments received less than the required amount. Contact support with your order number before sending more.';
+    } else if (payment.status === 'wrong_asset') {
+      payment.message = 'The deposit used a different asset or network. Contact support with your order number.';
     }
     return payment;
   })();
@@ -1438,11 +1442,11 @@ async function verifyAndFulfillStripeSession(orderId, sessionId) {
   }
   const ord = await orderStore.getOrder(orderId);
   if (!ord) return { ok: false, status: 404, error: 'Order not found.' };
-  if (ord.status === 'paid') return { ok: true, alreadyPaid: true, order: ord };
   if (ord.paymentMethod !== 'stripe') return { ok: false, status: 400, error: 'Order is not a Stripe checkout order.' };
+  if (ord.status === 'paid') return { ok: true, alreadyPaid: true, order: ord };
 
   const session = await stripeClient.checkout.sessions.retrieve(String(sessionId));
-  if (!session || session.payment_status !== 'paid') {
+  if (!session || session.id !== sessionId || session.mode !== 'payment' || session.payment_status !== 'paid') {
     return { ok: false, status: 402, error: 'Stripe payment is not completed yet.' };
   }
   const metaOrderId = String((session.metadata && session.metadata.orderId) || session.client_reference_id || '').trim().toUpperCase();
@@ -1462,6 +1466,7 @@ async function verifyAndFulfillStripeSession(orderId, sessionId) {
   const fin = await finalizePaidOrder(ord.orderId, {
     actor: 'stripe-checkout',
     source: `stripe:${session.id}`,
+    verifiedStripe: true,
     txHash: txId,
     coin: 'EUR',
     amountReceived: paidEur,
@@ -1849,7 +1854,13 @@ async function handleRequest(req, res) {
           || order.crypto.paymentId !== id || !['pending', 'expired'].includes(order.status)) {
         return reply(200, { ok: true, ignored: true });
       }
-      const result = await syncNowPayment(order);
+      // NOWPayments expects an IPN response in 3 seconds. Keep processing a verified
+      // payment after this deadline and signal a retry if settlement is still running.
+      let timeout;
+      const result = await Promise.race([
+        syncNowPayment(order),
+        new Promise((resolve) => { timeout = setTimeout(() => resolve({ retry: true }), 2_000); }),
+      ]).finally(() => clearTimeout(timeout));
       if (result.retry || (payload.payment_status === 'finished' && ['pending', 'detected'].includes(result.status))) {
         return reply(503, { ok: false });
       }
@@ -2011,10 +2022,19 @@ async function handleRequest(req, res) {
         },
       }));
     } catch (err) {
+      console.warn('[NOWPayments invoice]', JSON.stringify({
+        code: err.nowPaymentsCode || (/^[0-9A-Z]{5}$/.test(err.code || '') ? err.code : 'CHECKOUT_ERROR'),
+        providerStatus: err.nowPaymentsStatus ?? null,
+        responseField: err.nowPaymentsField ?? null,
+      }));
       res.writeHead(err.belowMinimum ? 422 : 503, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
         ok: false,
-        error: err.belowMinimum ? 'This order is below the payment minimum for this network. Choose another coin.' : 'Could not create a crypto invoice. Try again shortly or choose another payment method.',
+        error: err.belowMinimum
+          ? (err.minimumEur
+              ? `Crypto checkout on this network requires at least €${err.minimumEur.toFixed(2)} after discounts. Add to your cart or choose another payment method.`
+              : 'This order is below the crypto minimum for the selected network. Add to your cart or choose another payment method.')
+          : 'Could not create a crypto invoice. Try again shortly or choose another payment method.',
       }));
     }
   }
@@ -2035,7 +2055,7 @@ async function handleRequest(req, res) {
 
       if (ord.status === 'pending' && ord.paymentMethod === 'crypto' && ord.crypto?.provider === 'nowpayments') {
         const payment = await syncNowPayment(ord).catch(() => null);
-        if (payment && ['underpaid', 'detected'].includes(payment.status)) {
+        if (payment && ['underpaid', 'detected', 'wrong_asset'].includes(payment.status)) {
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
           return res.end(JSON.stringify({ ok: true, status: payment.status, orderStatus: ord.status, message: payment.message }));
         }
@@ -2265,6 +2285,10 @@ async function handleRequest(req, res) {
       if (!resolvedCheck.ok) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ ok: false, error: resolvedCheck.error }));
+      }
+      if (!await orderStore.checkLicenseStock(resolvedCheck.items)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Not enough license keys are in stock.' }));
       }
       const previewSubEur = Math.round(resolvedCheck.items.reduce((s, it) => s + it.lineTotalEur, 0) * 100) / 100;
 
@@ -2599,7 +2623,7 @@ async function handleRequest(req, res) {
       return res.end('<!doctype html><html><body style="background:#0a0b10;color:#f4f5f8;font-family:Inter,system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;"><div style="text-align:center;"><h2>Invoice not found</h2><p style="color:#8a8a91;">Sign in to the account that created this order, or return to the store.</p><a href="/account/?tab=orders" style="color:#4da3ff;">Go to My Orders →</a></div></body></html>');
     }
     const stripeSessionId = query && query.session_id ? String(query.session_id).trim() : '';
-    if (stripeSessionId && ord.status === 'pending' && ord.paymentMethod === 'stripe') {
+    if (stripeSessionId && ['pending', 'expired'].includes(ord.status) && ord.paymentMethod === 'stripe') {
       const fin = await verifyAndFulfillStripeSession(orderId, stripeSessionId).catch(() => null);
       if (fin && fin.ok && fin.order) ord = fin.order;
     }
