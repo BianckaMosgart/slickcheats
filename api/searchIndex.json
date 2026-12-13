@@ -3,13 +3,13 @@
     {
       "n": "Fortnite",
       "u": "/store/fortnite/",
-      "i": "/assets/products/fortnite-wide.png",
+      "i": "/assets/products/cat-fortnite.svg",
       "s": "fortnite fn disconnect.wtf"
     },
     {
       "n": "Rob Run",
       "u": "/store/rob-run/",
-      "i": "/assets/products/robrun-wide.png",
+      "i": "/assets/products/cat-robrun.svg",
       "s": "rob run robrun steam extraction disconnect.wtf"
     }
   ],
