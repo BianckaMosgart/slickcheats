@@ -3,7 +3,7 @@
     "route": "/store/fortnite/disconnect-wtf/",
     "title": "Disconnect.Wtf Fortnite",
     "game": "Fortnite",
-    "image": "/assets/products/fortnite-wide.png",
+    "image": "/assets/products/fortnite-external.svg?v=1",
     "currency": "EUR",
     "variants": {
       "fn-1d": {
