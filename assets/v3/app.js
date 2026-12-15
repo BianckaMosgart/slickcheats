@@ -458,6 +458,50 @@
     } catch {}
   })();
 
+  // -------------------------------------------------------------------------
+  // 11. Interactive Hero Showcase Thumbnails
+  // -------------------------------------------------------------------------
+  const showcaseRoot = document.querySelector('[data-v3-showcase]');
+  if (showcaseRoot) {
+    const scLink = document.getElementById('v3-sc-link');
+    const scImg = document.getElementById('v3-sc-img');
+    const scStatus = document.getElementById('v3-sc-status');
+    const scTitle = document.getElementById('v3-sc-title');
+    const scPrice = document.getElementById('v3-sc-price');
+    const thumbs = showcaseRoot.querySelectorAll('[data-v3-sc-item]');
+
+    function activateThumb(btn) {
+      if (!btn) return;
+      thumbs.forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (scLink && btn.dataset.href) {
+        scLink.setAttribute('href', btn.dataset.href);
+        scLink.setAttribute('aria-label', btn.dataset.title || 'View product');
+      }
+      if (scTitle) scTitle.textContent = btn.dataset.title || '';
+      if (scPrice) scPrice.textContent = btn.dataset.price || '';
+      if (scStatus) {
+        scStatus.className = 'v3-status-pill ' + (btn.dataset.statusClass || 'st-undetected');
+        scStatus.innerHTML = '<i></i>' + esc(btn.dataset.statusLabel || 'Undetected');
+      }
+      if (scImg && btn.dataset.img) {
+        scImg.classList.add('is-swapping');
+        setTimeout(() => {
+          scImg.src = btn.dataset.img;
+          scImg.alt = btn.dataset.title || '';
+          scImg.classList.remove('is-swapping');
+        }, 120);
+      }
+    }
+
+    thumbs.forEach((btn) => {
+      btn.addEventListener('click', () => activateThumb(btn));
+    });
+  }
+
   hydrateAuth();
   hydrateCart();
 })();
