@@ -529,24 +529,27 @@
       flakes = Array.from({ length: count }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 1.1 + Math.random() * 2.2,
-        vy: 0.35 + Math.random() * 0.78,
-        vx: (Math.random() - 0.5) * 0.25,
+        r: 1.1 + Math.random() * 2.1,
+        vy: 11 + Math.random() * 15,      // px/sec — slow, calm snowfall (refresh-rate independent)
+        vx: (Math.random() - 0.5) * 8,    // px/sec subtle drift
         phase: Math.random() * Math.PI * 2,
-        amp: 0.22 + Math.random() * 0.45,
-        alpha: 0.22 + Math.random() * 0.55,
+        amp: 5 + Math.random() * 8,       // px/sec gentle sway
+        alpha: 0.20 + Math.random() * 0.52,
       }));
     }
 
     let t = 0;
-    function tickSnow() {
+    let lastTs = performance.now();
+    function tickSnow(now) {
+      const dt = Math.min(0.05, Math.max(0.001, ((now || performance.now()) - lastTs) / 1000));
+      lastTs = now || performance.now();
       if (!document.hidden) {
-        t += 0.012;
+        t += dt * 0.45;
         ctx.clearRect(0, 0, width, height);
         for (let i = 0; i < flakes.length; i++) {
           const f = flakes[i];
-          f.y += f.vy;
-          f.x += f.vx + Math.sin(t + f.phase) * f.amp;
+          f.y += f.vy * dt;
+          f.x += (f.vx + Math.sin(t + f.phase) * f.amp) * dt;
           if (f.y > height + 8) { f.y = -8; f.x = Math.random() * width; }
           if (f.x > width + 8) f.x = -8;
           else if (f.x < -8) f.x = width + 8;
