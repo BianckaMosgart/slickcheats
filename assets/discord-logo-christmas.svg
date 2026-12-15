@@ -25,21 +25,21 @@
     </linearGradient>
 
     <!-- Exact glossy crimson Santa hat palette from slick-logo.svg -->
-    <linearGradient id="sd-hat-red" x1="390" y1="130" x2="780" y2="380" gradientUnits="userSpaceOnUse">
+    <linearGradient id="sd-hat-red" x1="430" y1="115" x2="795" y2="335" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#ff4d5e"/>
       <stop offset="46%" stop-color="#dc2626"/>
       <stop offset="100%" stop-color="#881320"/>
     </linearGradient>
-    <linearGradient id="sd-hat-highlight" x1="430" y1="150" x2="660" y2="270" gradientUnits="userSpaceOnUse">
+    <linearGradient id="sd-hat-highlight" x1="470" y1="130" x2="680" y2="235" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#ffffff" stop-opacity="0.44"/>
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="sd-hat-fur" x1="340" y1="260" x2="740" y2="390" gradientUnits="userSpaceOnUse">
+    <linearGradient id="sd-hat-fur" x1="395" y1="220" x2="760" y2="335" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#ffffff"/>
       <stop offset="62%" stop-color="#e2eeff"/>
       <stop offset="100%" stop-color="#cbd5e1"/>
     </linearGradient>
-    <radialGradient id="sd-hat-pom" cx="764" cy="316" r="64" gradientUnits="userSpaceOnUse">
+    <radialGradient id="sd-hat-pom" cx="776" cy="276" r="56" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#ffffff"/>
       <stop offset="68%" stop-color="#e2eeff"/>
       <stop offset="100%" stop-color="#94a3b8"/>
@@ -49,8 +49,8 @@
       <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#020612" flood-opacity="0.72"/>
       <feDropShadow dx="0" dy="0" stdDeviation="16" flood-color="#3b82f6" flood-opacity="0.28"/>
     </filter>
-    <filter id="sd-hat-shadow" x="260" y="90" width="620" height="400" filterUnits="userSpaceOnUse">
-      <feDropShadow dx="-4" dy="18" stdDeviation="16" flood-color="#020612" flood-opacity="0.72"/>
+    <filter id="sd-hat-shadow" x="300" y="60" width="600" height="380" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="-4" dy="16" stdDeviation="14" flood-color="#020612" flood-opacity="0.72"/>
     </filter>
 
     <!-- Exact 180-deg symmetric S monogram from slick-discord-icon.svg -->
@@ -76,23 +76,23 @@
     <circle cx="144" cy="454" r="5" opacity="0.36"/>
   </g>
 
-  <!-- Two-tone chrome + electric-cobalt S monogram (exact original proportions, slight shift for Santa hat) -->
-  <g transform="translate(496, 580) scale(0.96) translate(-512, -512)" filter="url(#sd-shadow)">
+  <!-- Two-tone chrome + electric-cobalt S monogram (dead-centered X=512, optically centered Y=532) -->
+  <g transform="translate(512, 532) scale(0.96) translate(-512, -512)" filter="url(#sd-shadow)">
     <g clip-path="url(#sd-s-clip)">
       <rect x="220" y="220" width="584" height="584" fill="url(#sd-upper)"/>
       <polygon points="220,560 804,464 804,820 220,820" fill="url(#sd-lower)"/>
     </g>
   </g>
 
-  <!-- Glossy Crimson Santa Hat perched naturally on top-right of the S -->
+  <!-- Glossy Crimson Santa Hat perched snugly on top-right of the centered S -->
   <g filter="url(#sd-hat-shadow)">
-    <!-- Red Crown & Drooping Tail -->
-    <path d="M394 318 C 424 188, 566 130, 694 176 C 762 200, 796 254, 800 318 C 768 294, 738 286, 704 294 C 664 264, 594 252, 520 264 C 464 273, 424 294, 394 318 Z" fill="url(#sd-hat-red)"/>
+    <!-- Red Crown & Drooping Tail (bottom edge tucked seamlessly behind fur brim) -->
+    <path d="M442 272 C 470 156, 598 106, 712 148 C 774 170, 804 218, 808 276 C 780 268, 752 276, 720 292 C 676 266, 616 248, 548 250 C 498 252, 464 264, 442 272 Z" fill="url(#sd-hat-red)"/>
     <!-- Glossy Top Highlight on Crown -->
-    <path d="M438 272 C 472 198, 578 164, 672 196 C 618 198, 534 220, 438 272 Z" fill="url(#sd-hat-highlight)"/>
+    <path d="M482 232 C 512 166, 608 136, 692 166 C 644 168, 568 186, 482 232 Z" fill="url(#sd-hat-highlight)"/>
     <!-- Fluffy Curved White Fur Brim -->
-    <path d="M366 322 C 362 288, 408 262, 488 260 C 584 258, 682 282, 732 326 C 752 344, 734 388, 696 378 C 642 340, 560 322, 472 326 C 414 328, 370 350, 366 322 Z" fill="url(#sd-hat-fur)"/>
+    <path d="M418 276 C 414 246, 456 224, 528 222 C 614 220, 702 242, 748 282 C 766 298, 750 338, 716 328 C 668 294, 594 278, 514 282 C 462 284, 422 302, 418 276 Z" fill="url(#sd-hat-fur)"/>
     <!-- Fluffy White Pom-Pom -->
-    <circle cx="776" cy="336" r="52" fill="url(#sd-hat-pom)"/>
+    <circle cx="786" cy="292" r="46" fill="url(#sd-hat-pom)"/>
   </g>
 </svg>

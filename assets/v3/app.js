@@ -566,39 +566,57 @@
   }
 
   // -------------------------------------------------------------------------
-  // 13. Christmas Exit-Intent 10% Coupon Popup (10CHRISTMAS)
+  // 13. Christmas 10% Coupon Popup (10CHRISTMAS) — Strictly 1x per user (Cookie + localStorage)
   // -------------------------------------------------------------------------
   const exitModal = document.getElementById('v3-xmas-exit-modal');
   if (exitModal) {
-    const EXIT_KEY = 'v3_xmas_exit_seen_v1';
+    const PROMO_KEY = 'sc_xmas10_seen';
     const copyBtn = document.getElementById('v3-xmas-copy-btn');
-    let armed = false;
-    let pushedGuard = false;
+
+    function hasSeenPromo() {
+      try {
+        if (/(?:^|;\s*)sc_xmas10_seen=1(?:;|$)/.test(document.cookie || '')) return true;
+      } catch {}
+      try {
+        if (localStorage.getItem(PROMO_KEY) === '1') return true;
+      } catch {}
+      return false;
+    }
+
+    function markPromoSeen() {
+      try {
+        const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `${PROMO_KEY}=1; path=/; max-age=31536000; SameSite=Lax${secureFlag}`;
+      } catch {}
+      try {
+        localStorage.setItem(PROMO_KEY, '1');
+      } catch {}
+    }
 
     function hasOtherOverlayOpen() {
       return Boolean(document.querySelector('.v3-backdrop.is-open, .v3-drawer-wrap.is-open'));
     }
 
-    function openExitModal(force) {
+    function openPromoModal(force) {
       if (!force) {
-        if (!armed) return;
-        try { if (sessionStorage.getItem(EXIT_KEY)) return; } catch {}
+        if (hasSeenPromo()) return;
         if (hasOtherOverlayOpen()) return;
+        markPromoSeen();
       }
-      try { sessionStorage.setItem(EXIT_KEY, '1'); } catch {}
       exitModal.inert = false;
       exitModal.classList.add('is-open');
     }
 
-    function closeExitModal() {
+    function closePromoModal() {
+      markPromoSeen();
       if (!exitModal.classList.contains('is-open')) return;
       exitModal.classList.remove('is-open');
       exitModal.inert = true;
     }
 
-    document.querySelectorAll('[data-v3-close-exit]').forEach((b) => b.addEventListener('click', closeExitModal));
-    exitModal.addEventListener('click', (e) => { if (e.target === exitModal) closeExitModal(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeExitModal(); });
+    document.querySelectorAll('[data-v3-close-exit]').forEach((b) => b.addEventListener('click', closePromoModal));
+    exitModal.addEventListener('click', (e) => { if (e.target === exitModal) closePromoModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePromoModal(); });
 
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
@@ -630,57 +648,18 @@
     if (claimBtn) {
       claimBtn.addEventListener('click', () => {
         try { navigator.clipboard?.writeText('10CHRISTMAS'); } catch {}
-        closeExitModal();
+        closePromoModal();
       });
     }
 
-    // Allow instant test preview via ?test_exit=1
-    if (new URLSearchParams(window.location.search).get('test_exit') === '1') {
-      setTimeout(() => openExitModal(true), 250);
+    // Instant preview override via ?test_promo=1 or ?test_exit=1
+    const qs = new URLSearchParams(window.location.search);
+    if (qs.get('test_promo') === '1' || qs.get('test_exit') === '1') {
+      setTimeout(() => openPromoModal(true), 250);
+    } else if (!hasSeenPromo()) {
+      // Show cleanly once per user after 1.8s — zero buggy mouse-movement triggers
+      setTimeout(() => openPromoModal(false), 1800);
     }
-
-    // Arm exit-intent after 1.2s on page
-    setTimeout(() => { armed = true; }, 1200);
-
-    // Desktop: cursor leaves top edge toward tab bar / close button
-    document.addEventListener('mouseout', (e) => {
-      if (!e.relatedTarget && !e.toElement && e.clientY <= 10) {
-        openExitModal(false);
-      }
-    });
-    document.documentElement.addEventListener('mouseleave', (e) => {
-      if (e.clientY <= 12) openExitModal(false);
-    });
-
-    // Mobile: intercept first Back-button navigation + rapid flick upward toward browser bar
-    const armBackGuard = () => {
-      if (pushedGuard) return;
-      try { if (sessionStorage.getItem(EXIT_KEY)) return; } catch {}
-      pushedGuard = true;
-      try { window.history.pushState({ v3XmasExit: 1 }, '', window.location.href); } catch {}
-    };
-    window.addEventListener('pointerdown', armBackGuard, { once: true, passive: true });
-    window.addEventListener('popstate', () => {
-      let seen = false;
-      try { seen = Boolean(sessionStorage.getItem(EXIT_KEY)); } catch {}
-      if (!seen && armed) {
-        openExitModal(false);
-      }
-    });
-
-    let lastY = window.scrollY;
-    let lastT = Date.now();
-    window.addEventListener('scroll', () => {
-      if (window.innerWidth > 900 || !armed) return;
-      const now = Date.now();
-      const y = window.scrollY;
-      const dt = now - lastT;
-      if (dt > 0 && dt < 220 && lastY > 300 && (lastY - y) > 160 && y < 140) {
-        openExitModal(false);
-      }
-      lastY = y;
-      lastT = now;
-    }, { passive: true });
   }
 
   hydrateAuth();
