@@ -502,6 +502,187 @@
     });
   }
 
+  // -------------------------------------------------------------------------
+  // 12. Christmas Edition — Gentle 60FPS Falling Snowfall Canvas
+  // -------------------------------------------------------------------------
+  if (document.body.classList.contains('v3-xmas') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'v3-snow-canvas';
+    canvas.className = 'v3-snow-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+
+    const ctx = canvas.getContext('2d');
+    let width = 0;
+    let height = 0;
+    let flakes = [];
+    let rafId = 0;
+
+    function initSnow() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = width <= 640 ? 26 : 52;
+      flakes = Array.from({ length: count }, () => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: 1.1 + Math.random() * 2.2,
+        vy: 0.35 + Math.random() * 0.78,
+        vx: (Math.random() - 0.5) * 0.25,
+        phase: Math.random() * Math.PI * 2,
+        amp: 0.22 + Math.random() * 0.45,
+        alpha: 0.22 + Math.random() * 0.55,
+      }));
+    }
+
+    let t = 0;
+    function tickSnow() {
+      if (!document.hidden) {
+        t += 0.012;
+        ctx.clearRect(0, 0, width, height);
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(t + f.phase) * f.amp;
+          if (f.y > height + 8) { f.y = -8; f.x = Math.random() * width; }
+          if (f.x > width + 8) f.x = -8;
+          else if (f.x < -8) f.x = width + 8;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(224, 242, 254, ${f.alpha.toFixed(2)})`;
+          ctx.fill();
+        }
+      }
+      rafId = requestAnimationFrame(tickSnow);
+    }
+
+    initSnow();
+    window.addEventListener('resize', initSnow, { passive: true });
+    rafId = requestAnimationFrame(tickSnow);
+    window.addEventListener('beforeunload', () => cancelAnimationFrame(rafId));
+  }
+
+  // -------------------------------------------------------------------------
+  // 13. Christmas Exit-Intent 10% Coupon Popup (10CHRISTMAS)
+  // -------------------------------------------------------------------------
+  const exitModal = document.getElementById('v3-xmas-exit-modal');
+  if (exitModal) {
+    const EXIT_KEY = 'v3_xmas_exit_seen_v1';
+    const copyBtn = document.getElementById('v3-xmas-copy-btn');
+    let armed = false;
+    let pushedGuard = false;
+
+    function hasOtherOverlayOpen() {
+      return Boolean(document.querySelector('.v3-backdrop.is-open, .v3-drawer-wrap.is-open'));
+    }
+
+    function openExitModal(force) {
+      if (!force) {
+        if (!armed) return;
+        try { if (sessionStorage.getItem(EXIT_KEY)) return; } catch {}
+        if (hasOtherOverlayOpen()) return;
+      }
+      try { sessionStorage.setItem(EXIT_KEY, '1'); } catch {}
+      exitModal.inert = false;
+      exitModal.classList.add('is-open');
+    }
+
+    function closeExitModal() {
+      if (!exitModal.classList.contains('is-open')) return;
+      exitModal.classList.remove('is-open');
+      exitModal.inert = true;
+    }
+
+    document.querySelectorAll('[data-v3-close-exit]').forEach((b) => b.addEventListener('click', closeExitModal));
+    exitModal.addEventListener('click', (e) => { if (e.target === exitModal) closeExitModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeExitModal(); });
+
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const code = copyBtn.dataset.copyCode || '10CHRISTMAS';
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(code);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = code;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+        } catch {}
+        copyBtn.textContent = 'Copied ✓';
+        copyBtn.classList.add('is-copied');
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy code';
+          copyBtn.classList.remove('is-copied');
+        }, 2400);
+      });
+    }
+
+    const claimBtn = exitModal.querySelector('[data-v3-claim-exit]');
+    if (claimBtn) {
+      claimBtn.addEventListener('click', () => {
+        try { navigator.clipboard?.writeText('10CHRISTMAS'); } catch {}
+        closeExitModal();
+      });
+    }
+
+    // Allow instant test preview via ?test_exit=1
+    if (new URLSearchParams(window.location.search).get('test_exit') === '1') {
+      setTimeout(() => openExitModal(true), 250);
+    }
+
+    // Arm exit-intent after 1.2s on page
+    setTimeout(() => { armed = true; }, 1200);
+
+    // Desktop: cursor leaves top edge toward tab bar / close button
+    document.addEventListener('mouseout', (e) => {
+      if (!e.relatedTarget && !e.toElement && e.clientY <= 10) {
+        openExitModal(false);
+      }
+    });
+    document.documentElement.addEventListener('mouseleave', (e) => {
+      if (e.clientY <= 12) openExitModal(false);
+    });
+
+    // Mobile: intercept first Back-button navigation + rapid flick upward toward browser bar
+    const armBackGuard = () => {
+      if (pushedGuard) return;
+      try { if (sessionStorage.getItem(EXIT_KEY)) return; } catch {}
+      pushedGuard = true;
+      try { window.history.pushState({ v3XmasExit: 1 }, '', window.location.href); } catch {}
+    };
+    window.addEventListener('pointerdown', armBackGuard, { once: true, passive: true });
+    window.addEventListener('popstate', () => {
+      let seen = false;
+      try { seen = Boolean(sessionStorage.getItem(EXIT_KEY)); } catch {}
+      if (!seen && armed) {
+        openExitModal(false);
+      }
+    });
+
+    let lastY = window.scrollY;
+    let lastT = Date.now();
+    window.addEventListener('scroll', () => {
+      if (window.innerWidth > 900 || !armed) return;
+      const now = Date.now();
+      const y = window.scrollY;
+      const dt = now - lastT;
+      if (dt > 0 && dt < 220 && lastY > 300 && (lastY - y) > 160 && y < 140) {
+        openExitModal(false);
+      }
+      lastY = y;
+      lastT = now;
+    }, { passive: true });
+  }
+
   hydrateAuth();
   hydrateCart();
 })();

@@ -96,6 +96,7 @@ button, input, select { font-family: inherit; }
 .v3-nav-wrap.is-scrolled { top: 10px; }
 
 .v3-nav {
+  position: relative;
   pointer-events: auto;
   max-width: 1180px;
   margin: 0 auto;
@@ -133,17 +134,18 @@ button, input, select { font-family: inherit; }
   flex-shrink: 0;
 }
 .v3-brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background: #0d1a38;
-  border: 1px solid rgba(147, 197, 253, 0.35);
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  flex-shrink: 0;
 }
-.v3-brand-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.v3-brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 4px 12px rgba(37, 99, 235, 0.34)); }
 .v3-brand em { font-style: normal; color: var(--accent-bright); }
 
 .v3-links {
@@ -436,6 +438,14 @@ button, input, select { font-family: inherit; }
   text-align: left;
 }
 
+.v3-hero-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
 .v3-hero-rating {
   display: inline-flex;
   align-items: center;
@@ -448,7 +458,6 @@ button, input, select { font-family: inherit; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   font-size: 13px;
   color: var(--text-2);
-  margin-bottom: 22px;
   transition: border-color 0.2s var(--ease), background 0.2s var(--ease);
 }
 .v3-hero-rating:hover {
@@ -2351,4 +2360,322 @@ button, input, select { font-family: inherit; }
     scroll-behavior: auto !important;
   }
   .v3-stagger, .v3-reveal { opacity: 1; transform: none; }
+  .v3-snow-canvas { display: none !important; }
+}
+
+/* --------------------------------------------------------------------------
+   17. CHRISTMAS / WINTER EDITION (Clean Frost Glassmorphism + Fairy Lights)
+   -------------------------------------------------------------------------- */
+body.v3-xmas {
+  background-image:
+    radial-gradient(72% 48% at 50% 4%, rgba(56, 189, 248, 0.22) 0%, rgba(37, 99, 235, 0.34) 32%, rgba(29, 78, 216, 0.14) 58%, transparent 76%),
+    radial-gradient(46% 36% at 14% 12%, rgba(225, 29, 72, 0.11) 0%, transparent 66%),
+    radial-gradient(46% 38% at 86% 18%, rgba(56, 189, 248, 0.18) 0%, rgba(37, 99, 235, 0.08) 46%, transparent 74%),
+    radial-gradient(55% 45% at 16% 64%, rgba(30, 64, 175, 0.26) 0%, transparent 72%),
+    radial-gradient(60% 48% at 84% 88%, rgba(29, 78, 216, 0.20) 0%, transparent 72%),
+    linear-gradient(180deg, #07132e 0%, #050a18 48%, #040814 100%);
+}
+
+.v3-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* Scalloped draping fairy string lights with real teardrop bulbs & sockets */
+.v3-xmas-lights {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: -15px;
+  height: 18px;
+  pointer-events: none;
+  z-index: 2;
+}
+.v3-xmas-wire {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  width: 100%;
+  height: 11px;
+  display: block;
+}
+.v3-xmas-bulbs {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-around;
+  padding-top: 6px;
+}
+.v3-xmas-bulbs .xb {
+  position: relative;
+  width: 7px;
+  height: 9px;
+  border-radius: 50% 50% 50% 50% / 36% 36% 64% 64%;
+  display: block;
+  animation: v3-xmas-bulb 3s var(--xd, 0s) ease-in-out infinite alternate;
+}
+.v3-xmas-bulbs .xb::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4.5px;
+  height: 3.5px;
+  border-radius: 1px;
+  background: #334155;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+}
+.v3-xmas-bulbs .xb::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 1.5px;
+  width: 2px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+}
+.v3-xmas-bulbs .xb:nth-child(odd) { transform: translateY(1.5px) rotate(-5deg); }
+.v3-xmas-bulbs .xb:nth-child(even) { transform: translateY(0px) rotate(5deg); }
+.v3-xmas-bulbs .xb-r {
+  background: radial-gradient(circle at 38% 32%, #ffe4e6, #ff4d6d 55%, #be123c 100%);
+  box-shadow: 0 2px 10px 2px rgba(255, 77, 109, 0.78), 0 0 18px rgba(239, 68, 68, 0.48);
+}
+.v3-xmas-bulbs .xb-g {
+  background: radial-gradient(circle at 38% 32%, #fefce8, #fde047 55%, #d97706 100%);
+  box-shadow: 0 2px 10px 2px rgba(253, 224, 71, 0.8), 0 0 18px rgba(245, 158, 11, 0.45);
+}
+.v3-xmas-bulbs .xb-b {
+  background: radial-gradient(circle at 38% 32%, #e0f2fe, #60a5fa 55%, #1d4ed8 100%);
+  box-shadow: 0 2px 10px 2px rgba(96, 165, 250, 0.85), 0 0 18px rgba(59, 130, 246, 0.5);
+}
+.v3-xmas-bulbs .xb-w {
+  background: radial-gradient(circle at 38% 32%, #ffffff, #f8fafc 58%, #cbd5e1 100%);
+  box-shadow: 0 2px 10px 2px rgba(255, 255, 255, 0.85), 0 0 18px rgba(191, 219, 254, 0.48);
+}
+.v3-xmas-bulbs .xb-e {
+  background: radial-gradient(circle at 38% 32%, #d1fae5, #34d399 55%, #047857 100%);
+  box-shadow: 0 2px 10px 2px rgba(52, 211, 153, 0.78), 0 0 18px rgba(16, 185, 129, 0.45);
+}
+
+@keyframes v3-xmas-bulb {
+  0% { opacity: 0.48; filter: brightness(0.86); }
+  48% { opacity: 1; filter: brightness(1.18); }
+  100% { opacity: 0.68; filter: brightness(0.95); }
+}
+
+/* Hero Winter Edition Frosted Glass Pill */
+.v3-xmas-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.22), rgba(56, 189, 248, 0.16));
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(254, 205, 211, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 20px rgba(225, 29, 72, 0.16);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f0f9ff;
+  letter-spacing: 0.01em;
+}
+.v3-xmas-pill svg {
+  color: #bae6fd;
+  animation: v3-xmas-spin 14s linear infinite;
+}
+@keyframes v3-xmas-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Delicate Frosty Snow-Cap Rim on Featured Hero Card */
+.v3-xmas-snowcap {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 170px;
+  height: auto;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.86;
+  filter: drop-shadow(0 3px 10px rgba(186, 230, 253, 0.35));
+}
+
+body.v3-xmas .v3-sc-info-card,
+body.v3-xmas .v3-why-card,
+body.v3-xmas .v3-review-card,
+body.v3-xmas .v3-discord-banner {
+  box-shadow: 0 14px 34px rgba(2, 7, 24, 0.42), inset 0 1px 0 rgba(224, 242, 254, 0.22);
+}
+
+@media (max-width: 640px) {
+  .v3-brand-mark { width: 32px; height: 32px; }
+  .v3-xmas-lights { left: 18px; right: 18px; bottom: -14px; height: 17px; }
+  .v3-xmas-bulbs .xb:nth-child(even) { display: none; }
+  .v3-hero-badges { gap: 8px; margin-bottom: 18px; }
+  .v3-xmas-pill { padding: 6px 11px; font-size: 12px; }
+}
+
+/* Christmas Exit-Intent 10% Coupon Modal */
+.v3-xmas-exit-backdrop {
+  place-items: center;
+  padding: 20px 14px;
+  z-index: 150;
+}
+.v3-xmas-exit-card {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  padding: 30px 26px 26px;
+  text-align: center;
+  border-radius: 24px;
+  background:
+    radial-gradient(85% 58% at 50% 0%, rgba(225, 29, 72, 0.24) 0%, rgba(37, 99, 235, 0.22) 48%, transparent 78%),
+    linear-gradient(180deg, rgba(13, 24, 54, 0.96) 0%, rgba(6, 12, 28, 0.98) 100%);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 32px 84px rgba(2, 6, 20, 0.82), 0 0 46px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.26s var(--ease);
+}
+.v3-xmas-exit-backdrop.is-open .v3-xmas-exit-card {
+  transform: translateY(0) scale(1);
+}
+.v3-xmas-exit-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-2);
+  font-size: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+.v3-xmas-exit-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #fff;
+}
+.v3-xmas-exit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.24), rgba(56, 189, 248, 0.18));
+  border: 1px solid rgba(254, 205, 211, 0.28);
+  font-size: 12px;
+  font-weight: 700;
+  color: #f0f9ff;
+  margin-bottom: 14px;
+}
+.v3-xmas-exit-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+  color: #fff;
+}
+.v3-xmas-exit-card h2 span {
+  background: linear-gradient(95deg, #93c5fd 0%, #ffffff 55%, #fb7185 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.v3-xmas-exit-sub {
+  margin: 10px auto 0;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+.v3-xmas-code-box {
+  margin-top: 20px;
+  padding: 12px 12px 12px 16px;
+  border-radius: 16px;
+  background: rgba(5, 11, 26, 0.72);
+  border: 1px dashed rgba(147, 197, 253, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+.v3-xmas-code-left { min-width: 0; }
+.v3-xmas-code-left small {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-3);
+}
+.v3-xmas-code-left strong {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+.v3-xmas-copy-btn {
+  height: 38px;
+  padding: 0 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(147, 197, 253, 0.34);
+  background: rgba(59, 130, 246, 0.22);
+  color: #eff6ff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.14s;
+}
+.v3-xmas-copy-btn:hover {
+  background: rgba(59, 130, 246, 0.36);
+  border-color: rgba(191, 219, 254, 0.55);
+}
+.v3-xmas-copy-btn.is-copied {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.52);
+  color: #6ee7b7;
+}
+.v3-xmas-exit-actions {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+}
+.v3-xmas-exit-actions .v3-btn { width: 100%; height: 46px; }
+.v3-xmas-exit-dismiss {
+  background: none;
+  border: 0;
+  padding: 6px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color 0.16s;
+}
+.v3-xmas-exit-dismiss:hover { color: var(--text-2); }
+
+@media (max-width: 640px) {
+  .v3-xmas-exit-card { padding: 26px 18px 20px; }
+  .v3-xmas-exit-card h2 { font-size: 24px; }
+  .v3-xmas-code-left strong { font-size: 16px; }
 }

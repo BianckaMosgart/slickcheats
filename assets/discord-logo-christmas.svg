@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <!-- Exact SlickCheats obsidian-navy studio background from slick-discord-icon.svg (full-bleed edge-to-edge for Discord circle + rounded-square hover) -->
+    <radialGradient id="sd-bg" cx="380" cy="240" r="860" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e3560"/>
+      <stop offset="48%" stop-color="#0c1528"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <radialGradient id="sd-bloom" cx="512" cy="490" r="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#2563eb" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Exact two-tone chrome + electric-cobalt S gradients from slick-discord-icon.svg -->
+    <linearGradient id="sd-upper" x1="280" y1="220" x2="740" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#dbeafe"/>
+      <stop offset="100%" stop-color="#93c5fd"/>
+    </linearGradient>
+    <linearGradient id="sd-lower" x1="300" y1="440" x2="740" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="52%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+
+    <!-- Exact glossy crimson Santa hat palette from slick-logo.svg -->
+    <linearGradient id="sd-hat-red" x1="390" y1="130" x2="780" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff4d5e"/>
+      <stop offset="46%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#881320"/>
+    </linearGradient>
+    <linearGradient id="sd-hat-highlight" x1="430" y1="150" x2="660" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sd-hat-fur" x1="340" y1="260" x2="740" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#e2eeff"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <radialGradient id="sd-hat-pom" cx="764" cy="316" r="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#e2eeff"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </radialGradient>
+
+    <filter id="sd-shadow" x="100" y="100" width="824" height="824" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#020612" flood-opacity="0.72"/>
+      <feDropShadow dx="0" dy="0" stdDeviation="16" flood-color="#3b82f6" flood-opacity="0.28"/>
+    </filter>
+    <filter id="sd-hat-shadow" x="260" y="90" width="620" height="400" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="-4" dy="18" stdDeviation="16" flood-color="#020612" flood-opacity="0.72"/>
+    </filter>
+
+    <!-- Exact 180-deg symmetric S monogram from slick-discord-icon.svg -->
+    <clipPath id="sd-s-clip">
+      <path d="M744 248H387.2C308.8 248 264 294.4 264 369.6V398.4C264 470.4 308.8 513.6 390.4 529.6L614.4 569.6C641.6 574.4 651.2 587.2 651.2 609.6V627.2C651.2 651.2 636.8 664 608 664H326.4L280 776H636.8C715.2 776 760 729.6 760 654.4V625.6C760 553.6 715.2 510.4 633.6 494.4L409.6 454.4C382.4 449.6 372.8 436.8 372.8 414.4V396.8C372.8 372.8 387.2 360 416 360H697.6L744 248Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Full-bleed obsidian studio background (zero black margin in Discord circle or rounded-square hover) -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#sd-bg)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#sd-bloom)"/>
+
+  <!-- Subtle crisp snow flecks in the dark studio field -->
+  <g fill="#e0f2fe">
+    <circle cx="196" cy="260" r="8" opacity="0.62"/>
+    <circle cx="842" cy="214" r="6.5" opacity="0.52"/>
+    <circle cx="170" cy="648" r="7" opacity="0.46"/>
+    <circle cx="846" cy="676" r="8" opacity="0.58"/>
+    <circle cx="238" cy="842" r="5.5" opacity="0.44"/>
+    <circle cx="792" cy="856" r="6" opacity="0.42"/>
+    <circle cx="310" cy="186" r="5" opacity="0.50"/>
+    <circle cx="888" cy="468" r="5.5" opacity="0.38"/>
+    <circle cx="144" cy="454" r="5" opacity="0.36"/>
+  </g>
+
+  <!-- Two-tone chrome + electric-cobalt S monogram (exact original proportions, slight shift for Santa hat) -->
+  <g transform="translate(496, 580) scale(0.96) translate(-512, -512)" filter="url(#sd-shadow)">
+    <g clip-path="url(#sd-s-clip)">
+      <rect x="220" y="220" width="584" height="584" fill="url(#sd-upper)"/>
+      <polygon points="220,560 804,464 804,820 220,820" fill="url(#sd-lower)"/>
+    </g>
+  </g>
+
+  <!-- Glossy Crimson Santa Hat perched naturally on top-right of the S -->
+  <g filter="url(#sd-hat-shadow)">
+    <!-- Red Crown & Drooping Tail -->
+    <path d="M394 318 C 424 188, 566 130, 694 176 C 762 200, 796 254, 800 318 C 768 294, 738 286, 704 294 C 664 264, 594 252, 520 264 C 464 273, 424 294, 394 318 Z" fill="url(#sd-hat-red)"/>
+    <!-- Glossy Top Highlight on Crown -->
+    <path d="M438 272 C 472 198, 578 164, 672 196 C 618 198, 534 220, 438 272 Z" fill="url(#sd-hat-highlight)"/>
+    <!-- Fluffy Curved White Fur Brim -->
+    <path d="M366 322 C 362 288, 408 262, 488 260 C 584 258, 682 282, 732 326 C 752 344, 734 388, 696 378 C 642 340, 560 322, 472 326 C 414 328, 370 350, 366 322 Z" fill="url(#sd-hat-fur)"/>
+    <!-- Fluffy White Pom-Pom -->
+    <circle cx="776" cy="336" r="52" fill="url(#sd-hat-pom)"/>
+  </g>
+</svg>
