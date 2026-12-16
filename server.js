@@ -31,6 +31,7 @@ const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 const { buildWelcomeEmail, buildOrderCreatedEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
+const eonReseller = require('./lib/eon-reseller');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -1334,11 +1335,322 @@ async function sendOrderCreatedEmail(order, totalFormatted) {
   }
 }
 
+async function sendEonFailureAlert(order, errMsg) {
+  if (!WEBHOOK_ORDER_COMPLETED) return;
+  try {
+    await fetch(WEBHOOK_ORDER_COMPLETED, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'SlickCheats Alerts',
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: `⚠️ Eon Reseller Delivery Failed · #${order.orderId}`,
+          color: 0xef4444,
+          fields: [
+            { name: 'Order ID', value: `\`#${order.orderId}\``, inline: true },
+            { name: 'Customer Email', value: order.email || '—', inline: true },
+            { name: 'Total Paid', value: `€${Number(order.totalEur || 0).toFixed(2)}`, inline: true },
+            { name: 'Error', value: `\`${String(errMsg || 'Unknown error').slice(0, 900)}\``, inline: false },
+          ],
+          footer: { text: 'Top up reseller.eon.wtf balance or check EON_RESELLER_API_KEY, then confirm order in Admin.' },
+          timestamp: new Date().toISOString(),
+        }],
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {}
+}
+
+async function persistEonKeysDurably(rowsToInsert) {
+  if (!rowsToInsert.length) return;
+  // Commit outside the rollbackable settlement transaction via Supabase REST so paid Eon keys
+  // are never lost or double-purchased if a downstream DB step fails or retries.
+  const restRes = await dbCtx.sbServiceReq('/license_keys?on_conflict=key_value', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates',
+    body: rowsToInsert,
+  });
+  if (restRes && restRes.ok) return;
+  if (restRes && restRes.skipped) {
+    // Local/test pool without HTTP Supabase service key: insert inside current connection
+    for (const r of rowsToInsert) {
+      await dbCtx.query(
+        `INSERT INTO public.license_keys (product_id, tier_id, key_value, status, buyer_email, notes)
+         VALUES ($1, $2, $3, 'Available', $4, $5)
+         ON CONFLICT (key_value) DO NOTHING`,
+        [r.product_id, r.tier_id, r.key_value, r.buyer_email, r.notes]
+      );
+    }
+    return;
+  }
+  // Fallback: ensure rows still exist in the active transaction even if HTTP REST momentarily timed out
+  for (const r of rowsToInsert) {
+    await dbCtx.query(
+      `INSERT INTO public.license_keys (product_id, tier_id, key_value, status, buyer_email, notes)
+       VALUES ($1, $2, $3, 'Available', $4, $5)
+       ON CONFLICT (key_value) DO NOTHING`,
+      [r.product_id, r.tier_id, r.key_value, r.buyer_email, r.notes]
+    );
+  }
+}
+
+async function settleOrderWithEonTx(order) {
+  const uid = order.userId || null;
+  let balance = 0;
+
+  if (!uid && String(order.paymentMethod || '').toLowerCase() === 'balance') {
+    const e = new Error('Not authenticated'); e.code = 'P0001'; throw e;
+  }
+
+  await dbCtx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [order.orderId]);
+
+  if (uid) {
+    await dbCtx.query(
+      `INSERT INTO public.profiles (id, username, email, balance)
+       SELECT u.id, coalesce(nullif(u.raw_user_meta_data->>'username', ''), split_part(u.email, '@', 1)), coalesce(u.email, ''), 0
+       FROM auth.users u WHERE u.id = $1
+       ON CONFLICT (id) DO NOTHING`,
+      [uid]
+    );
+    const profRes = await dbCtx.query('SELECT balance, is_banned FROM public.profiles WHERE id = $1 FOR UPDATE', [uid]);
+    const prof = profRes.rows[0];
+    if (!prof) { const e = new Error('Profile not found'); e.code = 'P0001'; throw e; }
+    balance = Number(prof.balance) || 0;
+    if (prof.is_banned) { const e = new Error('Account is banned'); e.code = 'P0001'; throw e; }
+  }
+
+  // Idempotent replay: if public.orders already recorded this orderId, never call Eon again
+  const existingOrd = await dbCtx.query(
+    'SELECT id, user_id, email, payment_method, total_eur, status FROM public.orders WHERE id = $1',
+    [order.orderId]
+  );
+
+  let eonSummary = null;
+
+  if (existingOrd.rows.length > 0) {
+    const eo = existingOrd.rows[0];
+    if (eo.status !== 'delivered' || String(eo.email || '') !== String(order.email || '')
+      || String(eo.payment_method || '').toLowerCase() !== String(order.paymentMethod || '').toLowerCase()) {
+      throw new Error('Conflicting order settlement');
+    }
+  } else {
+    // Phase 1: Validate every cart line, DB product/tier, and Eon duration mapping BEFORE spending any Eon balance
+    const planLines = [];
+    for (const item of order.items) {
+      const qty = parseInt(item.qty, 10);
+      if (!Number.isInteger(qty) || qty < 1 || qty > 20) throw new Error('Invalid order quantity');
+
+      const prodRes = await dbCtx.query('SELECT id FROM public.products WHERE route = $1 ORDER BY id LIMIT 1', [item.route]);
+      const productId = prodRes.rows[0]?.id;
+      if (!productId) { const e = new Error('License inventory unavailable'); e.code = 'P0001'; throw e; }
+
+      const tierRes = await dbCtx.query(
+        'SELECT id FROM public.product_tiers WHERE product_id = $1 AND lower(label) = lower($2) ORDER BY id LIMIT 1',
+        [productId, item.variantLabel || 'Standard']
+      );
+      const tierId = tierRes.rows[0]?.id || null;
+
+      const useEon = eonReseller.isEonItem(item);
+      let eonType = null;
+      let eonProductId = null;
+      if (useEon) {
+        eonType = eonReseller.mapVariantToEonType(item.variantLabel);
+        eonProductId = eonReseller.getEonProductIdForItem(item);
+        if (!eonType || !eonProductId) {
+          throw new Error(`Unmapped Eon duration for variant "${item.variantLabel}"`);
+        }
+      }
+      planLines.push({ item, qty, productId, tierId, useEon, eonType, eonProductId, eonKeys: [] });
+    }
+
+    // Phase 2: Acquire Eon keys for every Eon line (reusing any crash-saved keys for this orderId first!)
+    const tagPrefix = `eon_order:${order.orderId} |`;
+    let totalEonCost = 0;
+    let lastEonBalance = null;
+    const allProviderOrderIds = [];
+
+    for (const line of planLines) {
+      if (!line.useEon) continue;
+
+      const savedRes = await dbCtx.query(
+        `SELECT key_value FROM public.license_keys
+         WHERE product_id = $1
+           AND tier_id IS NOT DISTINCT FROM $2
+           AND status = 'Available'
+           AND notes LIKE $3
+         ORDER BY created_at, id
+         LIMIT $4`,
+        [line.productId, line.tierId, `${tagPrefix}%`, line.qty]
+      );
+      const alreadySaved = savedRes.rows.map((r) => r.key_value);
+      const needed = line.qty - alreadySaved.length;
+      const freshKeys = [];
+
+      if (needed > 0) {
+        try {
+          const delivered = await eonReseller.deliverKeys({
+            productId: line.eonProductId,
+            type: line.eonType,
+            count: needed,
+          });
+          freshKeys.push(...delivered.keys);
+          totalEonCost = Math.round((totalEonCost + (delivered.totalCost || 0)) * 100) / 100;
+          if (delivered.balanceRemaining !== null) lastEonBalance = delivered.balanceRemaining;
+          allProviderOrderIds.push(...(delivered.providerOrderIds || []));
+
+          const noteStr = `${tagPrefix} eon_id:${(delivered.providerOrderIds || []).join(',') || 'n/a'} | type:${line.eonType} | cost:${delivered.totalCost || 0}`;
+          await persistEonKeysDurably(
+            freshKeys.map((k) => ({
+              product_id: line.productId,
+              tier_id: line.tierId,
+              key_value: k,
+              status: 'Available',
+              buyer_email: order.email || '',
+              notes: noteStr,
+            }))
+          );
+        } catch (eonErr) {
+          if (Array.isArray(eonErr.partialKeys) && eonErr.partialKeys.length > 0) {
+            const partialNote = `${tagPrefix} eon_id:partial | type:${line.eonType}`;
+            await persistEonKeysDurably(
+              eonErr.partialKeys.map((k) => ({
+                product_id: line.productId,
+                tier_id: line.tierId,
+                key_value: k,
+                status: 'Available',
+                buyer_email: order.email || '',
+                notes: partialNote,
+              }))
+            ).catch(() => {});
+          }
+          eonErr.isEonDeliveryError = true;
+          throw eonErr;
+        }
+      }
+
+      line.eonKeys = [...alreadySaved, ...freshKeys];
+      if (line.eonKeys.length !== line.qty) {
+        throw new Error('Incomplete Eon license delivery');
+      }
+    }
+
+    if (allProviderOrderIds.length || totalEonCost > 0 || lastEonBalance !== null) {
+      eonSummary = {
+        totalCost: totalEonCost,
+        balanceRemaining: lastEonBalance,
+        providerOrderIds: allProviderOrderIds,
+      };
+    }
+
+    // Phase 3: Atomic Postgres settlement (balance debit, public.orders, coupons, license_keys Sold, user_products)
+    if (String(order.paymentMethod || '').toLowerCase() === 'balance') {
+      if (balance < Number(order.totalEur)) {
+        const e = new Error('Insufficient balance'); e.code = 'P0001'; throw e;
+      }
+      const bRes = await dbCtx.query(
+        'UPDATE public.profiles SET balance = round((balance - $1)::numeric, 2), updated_at = now() WHERE id = $2 RETURNING balance',
+        [order.totalEur, uid]
+      );
+      balance = Number(bRes.rows[0]?.balance) || 0;
+    }
+
+    await dbCtx.query(
+      `INSERT INTO public.orders (
+         id, user_id, email, payment_method, payment_status, currency,
+         subtotal_eur, discount_eur, total_eur, status, ip_address, coupon_code, fulfilled_at
+       ) VALUES ($1, $2, $3, $4, 'Paid', $5, round($6::numeric, 2), round($7::numeric, 2), round($8::numeric, 2), 'delivered', $9, upper($10), now())`,
+      [order.orderId, uid, order.email || '', order.paymentMethod, order.currency || 'EUR',
+        order.subEur, order.discEur, order.totalEur, order.clientIp || '', order.coupon || '']
+    );
+
+    if (String(order.coupon || '').trim()) {
+      const cRes = await dbCtx.query(
+        'SELECT id FROM public.coupons WHERE upper(code) = upper(trim($1)) AND is_active = true FOR UPDATE',
+        [order.coupon]
+      );
+      if (cRes.rows[0]) {
+        await dbCtx.query('UPDATE public.coupons SET used_count = used_count + 1 WHERE id = $1', [cRes.rows[0].id]);
+        await dbCtx.query(
+          'INSERT INTO public.coupon_redemptions (coupon_id, user_id, email, order_id) VALUES ($1, $2, $3, $4)',
+          [cRes.rows[0].id, uid, order.email || '', order.orderId]
+        );
+      }
+    }
+
+    for (const line of planLines) {
+      if (line.useEon) {
+        const upd = await dbCtx.query(
+          `UPDATE public.license_keys
+           SET status = 'Sold', order_id = $1, buyer_email = $2, sold_at = now()
+           WHERE product_id = $3 AND key_value = ANY($4::text[]) AND status = 'Available'
+           RETURNING key_value`,
+          [order.orderId, order.email || '', line.productId, line.eonKeys]
+        );
+        if (upd.rows.length !== line.qty) {
+          throw new Error('Failed to bind Eon license keys to order');
+        }
+        for (const row of upd.rows) {
+          await dbCtx.query(
+            `INSERT INTO public.user_products (
+               user_id, order_id, product_route, product_name, variant_label, quantity, license_key, status
+             ) VALUES ($1, $2, $3, $4, $5, 1, $6, 'active')`,
+            [uid, order.orderId, line.item.route, line.item.title || 'Product', line.item.variantLabel || 'Standard', row.key_value]
+          );
+        }
+      } else {
+        const poolRes = await dbCtx.query(
+          `SELECT id, key_value FROM public.license_keys
+           WHERE product_id = $1 AND (tier_id IS NULL OR tier_id = $2) AND status = 'Available'
+           ORDER BY (tier_id IS NULL), created_at, id
+           LIMIT $3
+           FOR UPDATE SKIP LOCKED`,
+          [line.productId, line.tierId, line.qty]
+        );
+        if (poolRes.rows.length !== line.qty) {
+          const e = new Error('License inventory unavailable'); e.code = 'P0001'; throw e;
+        }
+        for (const row of poolRes.rows) {
+          await dbCtx.query(
+            "UPDATE public.license_keys SET status = 'Sold', order_id = $1, buyer_email = $2, sold_at = now() WHERE id = $3",
+            [order.orderId, order.email || '', row.id]
+          );
+          await dbCtx.query(
+            `INSERT INTO public.user_products (
+               user_id, order_id, product_route, product_name, variant_label, quantity, license_key, status
+             ) VALUES ($1, $2, $3, $4, $5, 1, $6, 'active')`,
+            [uid, order.orderId, line.item.route, line.item.title || 'Product', line.item.variantLabel || 'Standard', row.key_value]
+          );
+        }
+      }
+    }
+  }
+
+  const delivRes = await dbCtx.query(
+    `SELECT product_name AS title, product_route AS route, variant_label AS "variantLabel",
+            quantity AS qty, license_key AS key
+     FROM public.user_products
+     WHERE order_id = $1 AND user_id IS NOT DISTINCT FROM $2
+     ORDER BY license_key`,
+    [order.orderId, uid]
+  );
+
+  return {
+    ok: true,
+    orderId: order.orderId,
+    balance,
+    items: delivRes.rows,
+    eonSummary,
+  };
+}
+
 async function settleOrder(orderId, metadata) {
+  let lockedOrderForAlert = null;
   try {
     return await dbCtx.runTx(async () => {
       const order = await orderStore.lockOrder(orderId);
       if (!order) return { ok: false, status: 404, error: 'Order not found.' };
+      lockedOrderForAlert = order;
       if (order.status === 'paid') return { ok: true, alreadyPaid: true, order };
       const verifiedExpiredStripe = metadata.verifiedStripe && order.paymentMethod === 'stripe' && order.status === 'expired';
       if (order.status !== 'pending' && !verifiedExpiredStripe
@@ -1351,12 +1663,19 @@ async function settleOrder(orderId, metadata) {
         return { ok: false, status: 409, error: 'Transaction has already been used for another order.' };
       }
 
-      const { rows } = await dbCtx.query(
-        'SELECT public.core_settle_order($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::numeric,$7::numeric,$8::numeric,$9::jsonb,$10::text,$11::text) AS settlement',
-        [order.userId, order.orderId, order.email, order.paymentMethod, order.currency, order.subEur,
-          order.discEur, order.totalEur, JSON.stringify(order.items), order.clientIp, order.coupon || '']
-      );
-      const settlement = rows[0]?.settlement;
+      const usesEon = eonReseller.isConfigured() && order.items.some((it) => eonReseller.isEonItem(it));
+      let settlement;
+      if (usesEon) {
+        settlement = await settleOrderWithEonTx(order);
+      } else {
+        const { rows } = await dbCtx.query(
+          'SELECT public.core_settle_order($1::uuid,$2::text,$3::text,$4::text,$5::text,$6::numeric,$7::numeric,$8::numeric,$9::jsonb,$10::text,$11::text) AS settlement',
+          [order.userId, order.orderId, order.email, order.paymentMethod, order.currency, order.subEur,
+            order.discEur, order.totalEur, JSON.stringify(order.items), order.clientIp, order.coupon || '']
+        );
+        settlement = rows[0]?.settlement;
+      }
+
       const items = settlement?.items;
       const qty = order.items.reduce((sum, item) => sum + item.qty, 0);
       if (!settlement?.ok || !Array.isArray(items) || items.length !== qty
@@ -1374,13 +1693,18 @@ async function settleOrder(orderId, metadata) {
         await removePaidItemsFromCart(paid.order);
         await affiliateStore.recordConversion(paid.order).catch((e) => console.error('[Affiliate conversion]', e && e.message));
       }
-      return { ...paid, newBalance: Number(settlement.balance) || 0 };
+      return { ...paid, newBalance: Number(settlement.balance) || 0, eonSummary: settlement.eonSummary || null };
     });
   } catch (error) {
     if (error.code === 'P0001' && ['Insufficient balance', 'Account is banned', 'License inventory unavailable'].includes(error.message)) {
       return { ok: false, status: 409, declined: true, error: error.message };
     }
-    console.error('[Order settlement]', error.code || error.name);
+    if (error.isEonDeliveryError && lockedOrderForAlert) {
+      console.error('[Eon Reseller]', error.message);
+      sendEonFailureAlert(lockedOrderForAlert, error.message).catch(() => {});
+      return { ok: false, status: 503, error: 'Automated key delivery is temporarily unavailable. Please try again shortly or contact support.' };
+    }
+    console.error('[Order settlement]', error.code || error.name, error.message || '');
     return { ok: false, status: 503, error: 'Order settlement is temporarily unavailable.' };
   }
 }
@@ -1395,6 +1719,10 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymen
   if (!paidRes.alreadyPaid) {
     // Fire Completed Discord Webhook
     const meta = ord.crypto ? (cryptoPay.COIN_META[ord.crypto.coin] || {}) : {};
+    const eonSummary = paidRes.eonSummary;
+    const eonNote = eonSummary
+      ? ` · Eon Cost: $${Number(eonSummary.totalCost || 0).toFixed(2)}${eonSummary.balanceRemaining !== null ? ` (Bal: $${Number(eonSummary.balanceRemaining).toFixed(2)})` : ''}`
+      : '';
     sendOrderWebhook('completed', {
       orderId: ord.orderId,
       username: ord.username,
@@ -1409,8 +1737,8 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymen
       items: ord.deliveredItems,
       clientIp: ord.clientIp,
       extraField: ord.txHash
-        ? { name: 'Blockchain TX', value: meta.explorerTx ? `[View TX](${meta.explorerTx}${ord.txHash})` : `\`${ord.txHash}\``, inline: true }
-        : { name: 'Confirmed By', value: String(actor || source || 'Verified Payment'), inline: true },
+        ? { name: 'Blockchain TX', value: `${meta.explorerTx ? `[View TX](${meta.explorerTx}${ord.txHash})` : `\`${ord.txHash}\``}${eonNote}`, inline: true }
+        : { name: 'Confirmed By', value: `${String(actor || source || 'Verified Payment')}${eonNote}`, inline: true },
     }).catch(() => {});
 
     // Send Order Completed + License Key Email (Resend — works for both registered accounts AND guest checkouts)
