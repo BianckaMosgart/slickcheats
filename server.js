@@ -788,11 +788,14 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
         }).join('')}
       </div>`;
 
+  const loaderMap = await getProductLoaderMap();
   const keysFlat = orders.flatMap((o) => (o.items || []).map((it) => ({ ...it, orderId: o.orderId, date: o.date })));
   const keysListHtml = keysFlat.length === 0
     ? `<div class="cs-acc-empty-box">No active license keys yet. <a href="/store/">Browse the store →</a></div>`
     : `<div class="cs-key-list">
-        ${keysFlat.map((it) => `
+        ${keysFlat.map((it) => {
+          const loader = resolveLoaderForItem(it, loaderMap);
+          return `
           <div class="cs-key-card">
             <div class="cs-key-head">
               <strong>${esc(it.title)} <span style="color:#8a8a91;font-weight:500;">· ${esc(it.variantLabel)}</span></strong>
@@ -802,8 +805,12 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
               <code>${esc(it.key)}</code>
               <button type="button" class="cs-copy-btn" data-copy-key="${esc(it.key)}">Copy key</button>
             </div>
-          </div>
-        `).join('')}
+            ${loader ? `<div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:rgba(59,130,246,0.10);border:1px solid rgba(96,165,250,0.28);">
+              <span style="font-size:12.5px;color:#dbeafe;font-weight:600;">Loader Download (${esc(loader.filename)})</span>
+              <a href="${esc(loader.url)}" target="_blank" rel="noopener" class="cs-copy-btn" style="text-decoration:none;">Download Loader ↓</a>
+            </div>` : ''}
+          </div>`;
+        }).join('')}
       </div>`;
 
   const TABS = [
@@ -1070,6 +1077,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
   const accessQs = accessToken ? `?access=${encodeURIComponent(accessToken)}` : '';
   const statusUrl = `/api/orders/${encodeURIComponent(ord.orderId)}${accessQs}`;
   const loaderFiles = st === 'paid' ? await listLoaderFiles() : [];
+  const { loaderMap: invLoaderMap } = st === 'paid' ? await resolveLoadersForItems(ord.deliveredItems) : { loaderMap: new Map() };
   const downloads = st === 'paid'
     ? loaderFiles.map((fname) => ({
         filename: fname,
@@ -1092,7 +1100,9 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         <h2>Delivered. You're ready to launch.</h2>
         <p class="cs-success-sub">Invoice <strong>${esc(ord.invoiceNumber)}</strong> is paid. Your license keys are saved to your account and sent to <strong style="color:#f4f3ef;">${esc(ord.email)}</strong>.</p>
         <div class="cs-key-list">
-          ${(ord.deliveredItems || []).map((it) => `
+          ${(ord.deliveredItems || []).map((it) => {
+            const loader = resolveLoaderForItem(it, invLoaderMap);
+            return `
             <div class="cs-key-card">
               <div class="cs-key-head">
                 <strong>${esc(it.title)}</strong>
@@ -1102,7 +1112,15 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
                 <code>${esc(it.key)}</code>
                 <button type="button" class="cs-copy-btn" data-copy-val="${esc(it.key)}">Copy key</button>
               </div>
-            </div>`).join('')}
+              ${loader ? `<div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:11px 14px;border-radius:10px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.32);">
+                <div style="text-align:left;">
+                  <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#93c5fd;">Loader Download</div>
+                  <div style="font-size:13px;color:#f4f3ef;font-weight:600;margin-top:2px;">${esc(loader.filename)}</div>
+                </div>
+                <a href="${esc(loader.url)}" target="_blank" rel="noopener" class="cs-copy-btn" style="text-decoration:none;background:#3b82f6;color:#fff;border-color:#60a5fa;">Download Loader ↓</a>
+              </div>` : ''}
+            </div>`;
+          }).join('')}
         </div>
         ${downloads.length ? `<div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">${downloads.map((d) => `<a href="${esc(d.url)}" class="cs-btn-ghost">Download ${esc(d.filename)}</a>`).join('')}</div>` : ''}
         <div class="cs-success-actions">
@@ -1303,6 +1321,76 @@ const shopStorage = createShopStorage({
   url: SUPABASE_URL,
   serviceKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY,
 });
+
+const DEFAULT_FORTNITE_LOADER = {
+  url: process.env.FORTNITE_LOADER_URL || 'https://cdn.discordapp.com/attachments/1493492951580676146/1572978606718718125/public.rar?ex=6b23ee7c&is=6b229cfc&hm=6cb5eb68ccb93a7943e412e098ec84f33af61173e0b6df16cf5ea9310dcc57a0&',
+  filename: process.env.FORTNITE_LOADER_FILENAME || 'public.rar',
+};
+
+let productLoaderCache = { at: 0, byRoute: new Map() };
+async function getProductLoaderMap() {
+  const now = Date.now();
+  if (now - productLoaderCache.at < 30_000 && productLoaderCache.byRoute.size > 0) {
+    return productLoaderCache.byRoute;
+  }
+  const byRoute = new Map();
+  try {
+    const { rows } = await dbCtx.query(
+      "SELECT route, name, loader_url, loader_filename FROM public.products WHERE coalesce(loader_url, '') <> ''"
+    );
+    for (const r of rows) {
+      const url = String(r.loader_url || '').trim();
+      if (!/^https?:\/\//i.test(url)) continue;
+      const route = String(r.route || '').trim().toLowerCase();
+      if (route) {
+        byRoute.set(route, {
+          url,
+          filename: String(r.loader_filename || 'loader.rar').trim() || 'loader.rar',
+          title: String(r.name || 'Loader').trim(),
+        });
+      }
+    }
+  } catch {}
+  if (!byRoute.has('/store/fortnite/fortnite-external/')) {
+    byRoute.set('/store/fortnite/fortnite-external/', {
+      url: DEFAULT_FORTNITE_LOADER.url,
+      filename: DEFAULT_FORTNITE_LOADER.filename,
+      title: 'Fortnite External',
+    });
+  }
+  productLoaderCache = { at: now, byRoute };
+  return byRoute;
+}
+
+function resolveLoaderForItem(it, loaderMap) {
+  if (!it) return null;
+  const route = String(it.route || '').trim().toLowerCase();
+  const normRoute = route ? (route.endsWith('/') ? route : `${route}/`) : '';
+  if (normRoute && loaderMap.has(normRoute)) return loaderMap.get(normRoute);
+  const titleLower = String(it.title || '').toLowerCase();
+  if (normRoute.includes('fortnite') || titleLower.includes('fortnite')) {
+    return loaderMap.get('/store/fortnite/fortnite-external/') || {
+      url: DEFAULT_FORTNITE_LOADER.url,
+      filename: DEFAULT_FORTNITE_LOADER.filename,
+      title: 'Fortnite External',
+    };
+  }
+  return null;
+}
+
+async function resolveLoadersForItems(items) {
+  const loaderMap = await getProductLoaderMap();
+  const seenUrls = new Set();
+  const list = [];
+  for (const it of (items || [])) {
+    const ld = resolveLoaderForItem(it, loaderMap);
+    if (ld && !seenUrls.has(ld.url)) {
+      seenUrls.add(ld.url);
+      list.push(ld);
+    }
+  }
+  return { loaderMap, loaders: list };
+}
 
 async function listLoaderFiles() {
   try {
@@ -1741,13 +1829,15 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymen
         : { name: 'Confirmed By', value: `${String(actor || source || 'Verified Payment')}${eonNote}`, inline: true },
     }).catch(() => {});
 
-    // Send Order Completed + License Key Email (Resend — works for both registered accounts AND guest checkouts)
+    // Send Order Completed + License Key + Loader Email (Resend — works for both registered accounts AND guest checkouts)
     const pdfBuf = sec.generateInvoicePdf(ord);
+    const { loaders: emailLoaders } = await resolveLoadersForItems(ord.deliveredItems);
     sendTransactionalEmail(buildOrderCompletedEmail({
       order: ord,
       totalFormatted,
       invoiceUrl: getEmailInvoiceUrl(ord),
       pdfBuf,
+      loaders: emailLoaders,
     })).catch((e) => console.warn('[Order completed email]', e && e.message));
   }
 
