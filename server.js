@@ -1323,8 +1323,8 @@ const shopStorage = createShopStorage({
 });
 
 const DEFAULT_FORTNITE_LOADER = {
-  url: process.env.FORTNITE_LOADER_URL || 'https://cdn.discordapp.com/attachments/1493492951580676146/1572978606718718125/public.rar?ex=6b23ee7c&is=6b229cfc&hm=6cb5eb68ccb93a7943e412e098ec84f33af61173e0b6df16cf5ea9310dcc57a0&',
-  filename: process.env.FORTNITE_LOADER_FILENAME || 'public.rar',
+  url: process.env.FORTNITE_LOADER_URL || 'https://gofile.io/d/RVehg09r',
+  filename: process.env.FORTNITE_LOADER_FILENAME || 'Fortnite External Loader',
 };
 
 let productLoaderCache = { at: 0, byRoute: new Map() };
