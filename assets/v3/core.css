@@ -932,6 +932,11 @@ button, input, select { font-family: inherit; }
 }
 .v3-games-grid.has-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .v3-games-grid.has-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.v3-games-grid.has-3 .v3-game-card,
+.v3-games-grid.has-4 .v3-game-card {
+  min-height: 170px;
+  aspect-ratio: 2.22 / 1;
+}
 
 .v3-game-card {
   position: relative;

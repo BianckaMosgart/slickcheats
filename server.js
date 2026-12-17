@@ -3192,6 +3192,17 @@ async function handleRequest(req, res) {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: false, error: 'Product not found.' }));
     }
+    if (!prod.available) {
+      const msg = prod.softwareStatus
+        ? `${prod.title} is currently ${prod.softwareStatus} and cannot be purchased right now.`
+        : 'This product is temporarily unavailable.';
+      if ((req.headers['accept'] || '').includes('application/json') || req.headers['x-requested-with'] === 'XMLHttpRequest') {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: msg }));
+      }
+      res.writeHead(303, { Location: route });
+      return res.end();
+    }
     const qty = Math.min(20, Math.max(1, parseInt(fields.quantity || '1', 10) || 1));
     const vid = String(fields.variant || Object.keys(prod.variants)[0] || 'default');
     const variant = prod.variants[vid];
