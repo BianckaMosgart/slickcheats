@@ -710,6 +710,87 @@ function renderCheckoutPage(items, currency, user = null) {
   return shellTop.replace(/<title>.*?<\/title>/i, '<title>Checkout - SlickCheats</title>') + mainHtml + shellBottom;
 }
 
+function isFortniteItem(it) {
+  if (!it) return false;
+  const r = String(it.route || '').toLowerCase();
+  const t = String(it.title || '').toLowerCase();
+  return r.includes('fortnite') || t.includes('fortnite');
+}
+
+function renderFortniteExternalGuideHtml({ loaderUrl = '' } = {}) {
+  const safeLoaderUrl = loaderUrl && /^https?:\/\//i.test(loaderUrl) ? loaderUrl : '';
+  return `
+    <div class="cs-card" style="text-align:left;margin-top:20px;display:grid;gap:14px;padding:22px;border-radius:16px;background:rgba(10,16,30,0.88);border:1px solid rgba(96,165,250,0.22);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#60a5fa;">Setup Guide</div>
+          <h3 style="margin:3px 0 0;font-size:19px;font-weight:700;color:#fff;">Fortnite External — How to Inject</h3>
+        </div>
+        ${safeLoaderUrl ? `<a href="${esc(safeLoaderUrl)}" target="_blank" rel="noopener" class="cs-copy-btn" style="text-decoration:none;background:#3b82f6;color:#fff;border-color:#60a5fa;">Download Loader ↓</a>` : ''}
+      </div>
+
+      <div style="padding:14px 16px;border-radius:12px;background:rgba(239,68,68,0.12);border:1px solid rgba(248,113,113,0.42);color:#fecaca;">
+        <div style="font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#f87171;margin-bottom:4px;">⚠ IMPORTANT — READ FIRST</div>
+        <div style="font-size:14px;line-height:1.55;color:#fff;font-weight:600;">
+          You MUST turn <span style="color:#fca5a5;text-decoration:underline;">Core Isolation (Memory Integrity) OFF</span> — otherwise Fortnite External will NOT work.
+        </div>
+        <div style="font-size:12.5px;line-height:1.5;color:#e2e8f0;margin-top:4px;">
+          Open <strong>Windows Security → Device security → Core isolation → Memory integrity → OFF</strong>, then restart your PC if you just changed it.
+        </div>
+      </div>
+
+      <div style="display:grid;gap:0;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">1. Disable Core Isolation (Memory Integrity)</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">Make sure <strong>Memory Integrity</strong> is turned <strong>OFF</strong> in Windows Security before running anything. Reboot once if you just disabled it.</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;background:rgba(239,68,68,0.16);color:#fca5a5;border-color:rgba(248,113,113,0.35);">Required</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">2. Turn off Antivirus / Windows Defender</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">Disable Windows Real-Time Protection and any third-party antivirus so the loader is not blocked or removed.</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;">Step 02</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">3. Open the Loader</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">Download, extract, and run the Fortnite External Loader as Administrator.</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;">Step 03</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">4. Enter your License Key &amp; wait</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">Paste your license key into the loader and wait while it loads and prepares the driver.</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;">Step 04</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">5. Wait for the "Press OK in lobby" popup</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">A popup will appear saying <strong>"Press OK in lobby"</strong>. Leave this popup open — do <strong>not</strong> click OK yet.</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;">Step 05</span>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:12px 0 4px;">
+          <div>
+            <strong style="color:#f4f3ef;font-size:14.5px;">6. Launch Fortnite &amp; click OK in lobby</strong>
+            <div style="color:#94a3b8;font-size:13px;margin-top:2px;">Start Fortnite, wait until you are inside the main lobby, then click <strong>OK</strong> on the popup — done!</div>
+          </div>
+          <span class="cs-card-badge" style="flex-shrink:0;background:rgba(16,185,129,0.16);color:#6ee7b7;border-color:rgba(52,211,153,0.35);">Done</span>
+        </div>
+      </div>
+    </div>`;
+}
+
 async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') {
   const orders = user.orders || [];
   const totalKeys = orders.reduce((s, o) => s + (o.items ? o.items.length : 0), 0);
@@ -896,19 +977,13 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
       <section class="cs-acc-section" data-acc-panel="guides" ${validTab === 'guides' ? '' : 'hidden'}>
         <h1 class="cs-acc-section-title">Setup guides</h1>
         <p class="cs-acc-section-sub">Step-by-step instructions written by our team.</p>
-        <div class="cs-card" style="display:grid;gap:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);">
-            <div><strong style="color:#f4f3ef;">1. Disable overlays &amp; antivirus</strong><div style="color:#8a8a91;font-size:13px;">Turn off Discord overlay, GeForce Experience, and Windows real-time protection before launching.</div></div>
-            <span class="cs-card-badge">Step 01</span>
+        ${renderFortniteExternalGuideHtml({ loaderUrl: (loaderMap.get('/store/fortnite/fortnite-external/') || DEFAULT_FORTNITE_LOADER).url })}
+        <div class="cs-card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:16px 20px;">
+          <div>
+            <strong style="color:#f4f3ef;">Check live status before every session</strong>
+            <div style="color:#8a8a91;font-size:13px;margin-top:2px;">Always verify your title shows Undetected on the status page after game patches, or open a Discord ticket if you need help.</div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06);">
-            <div><strong style="color:#f4f3ef;">2. Run loader as Administrator</strong><div style="color:#8a8a91;font-size:13px;">Paste your license key from the License keys tab and wait until the loader says Ready.</div></div>
-            <span class="cs-card-badge">Step 02</span>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;">
-            <div><strong style="color:#f4f3ef;">3. Check live status before every session</strong><div style="color:#8a8a91;font-size:13px;">Always verify your title shows Undetected on the status page after game patches.</div></div>
-            <a href="/status/" class="cs-btn-ghost">Open status →</a>
-          </div>
+          <a href="/status/" class="cs-btn-ghost">Open status →</a>
         </div>
       </section>
 
@@ -1123,8 +1198,10 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
           }).join('')}
         </div>
         ${downloads.length ? `<div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">${downloads.map((d) => `<a href="${esc(d.url)}" class="cs-btn-ghost">Download ${esc(d.filename)}</a>`).join('')}</div>` : ''}
+        ${(ord.deliveredItems || []).some(isFortniteItem) ? renderFortniteExternalGuideHtml() : ''}
         <div class="cs-success-actions">
           <a href="/account/?tab=orders" class="cs-btn-ghost">My orders</a>
+          <a href="/account/?tab=guides" class="cs-btn-ghost">Setup guide</a>
           <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf${accessQs}" target="_blank" rel="noopener" class="cs-btn-ghost">Download Invoice PDF</a>
           <a href="/store/" class="cs-btn-ghost">Back to store →</a>
         </div>
