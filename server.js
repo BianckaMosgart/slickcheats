@@ -698,7 +698,7 @@ function renderCheckoutPage(items, currency, user = null) {
           </div>
 
           <div class="cs-review-mini">
-            <div class="cs-review-mini-stars">★★★★★ 5.0 · 253 verified reviews</div>
+            <div class="cs-review-mini-stars">★★★★★ 5.0 · 284 verified reviews</div>
             <p>"+rep instant delivery everything went perfectly, key was in my account in seconds"</p>
             <small>f.2.g · Verified buyer</small>
           </div>
