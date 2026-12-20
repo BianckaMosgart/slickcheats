@@ -20,6 +20,7 @@
     users: { title: 'Customers & Roles', sub: 'Manage accounts, balances, order history, RBAC roles & bans' },
     coupons: { title: 'Coupons & Promotions', sub: 'Percentage or fixed discounts, usage limits & restrictions' },
     tickets: { title: 'Support Tickets', sub: 'Live customer support desk, replies, internal notes & full customer inspector' },
+    reviews: { title: 'Reviews & Feedback', sub: 'Verified buyer feedback synced with Supabase — edit ratings, reply & moderate' },
     settings: { title: 'Settings, Gateways & Webhooks', sub: 'Branding, maintenance mode, encrypted gateways & Discord alerts' },
     api: { title: 'Developer API & Docs', sub: 'Store API keys for external loaders & live REST endpoint reference' },
     audit: { title: 'Audit Logs', sub: 'Immutable log of all critical admin & staff actions' },
@@ -2116,6 +2117,242 @@ const { valid, product, tier, status } = await res.json();</pre>
   }
 
   // ---------------------------------------------------------------------------
+  // 11.5. CUSTOMER REVIEWS & FEEDBACK (Supabase synced: edit 1-5★, reply, delete)
+  // ---------------------------------------------------------------------------
+  function renderAdminStars(n) {
+    const k = Math.min(5, Math.max(1, Number(n) || 5));
+    return `<span style="color:#facc15;letter-spacing:1px;font-size:14px;" title="${k}/5">${'★'.repeat(k)}<span style="color:rgba(148,163,184,0.28);">${'★'.repeat(5 - k)}</span></span>`;
+  }
+
+  async function loadReviews(filters = {}) {
+    const qs = new URLSearchParams();
+    if (filters.q) qs.set('q', filters.q);
+    if (filters.rating) qs.set('rating', filters.rating);
+    if (filters.status) qs.set('status', filters.status);
+    const data = await api(`/api/admin/reviews${qs.toString() ? `?${qs}` : ''}`);
+    const list = data.reviews || [];
+    const st = data.stats || { total: 0, published: 0, hidden: 0, replied: 0, avgRating: 5.0 };
+
+    content.innerHTML = `
+      <div class="adm-kpi-grid" style="margin-bottom:18px;">
+        <div class="adm-kpi"><span>Buyer Feedbacks</span><strong>${st.total}</strong><small>${st.published} published · ${st.hidden} hidden</small></div>
+        <div class="adm-kpi"><span>Average Rating</span><strong>${Number(st.avgRating || 5).toFixed(1)} ★</strong><small>Synced live to storefront</small></div>
+        <div class="adm-kpi"><span>Admin Replies</span><strong>${st.replied}</strong><small>${Math.max(0, st.total - st.replied)} awaiting reply</small></div>
+      </div>
+
+      <div class="adm-toolbar">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;">
+          <input class="adm-input" id="rev-q" placeholder="Search buyer, order ID, product, comment..." value="${esc(filters.q || '')}" style="max-width:300px;" />
+          <select class="adm-select" id="rev-rating" style="width:140px;">
+            <option value="">All Ratings</option>
+            ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${String(filters.rating || '') === String(n) ? 'selected' : ''}>${n} Star${n > 1 ? 's' : ''}</option>`).join('')}
+          </select>
+          <select class="adm-select" id="rev-status" style="width:150px;">
+            <option value="">All Statuses</option>
+            <option value="published" ${filters.status === 'published' ? 'selected' : ''}>Published</option>
+            <option value="hidden" ${filters.status === 'hidden' ? 'selected' : ''}>Hidden</option>
+            <option value="replied" ${filters.status === 'replied' ? 'selected' : ''}>Replied</option>
+            <option value="unreplied" ${filters.status === 'unreplied' ? 'selected' : ''}>No Reply Yet</option>
+          </select>
+          <button type="button" class="adm-btn adm-btn-ghost" id="rev-filter-btn">Filter</button>
+        </div>
+        <button type="button" class="adm-btn adm-btn-primary" id="rev-add-btn">+ Add Feedback</button>
+      </div>
+
+      <div class="adm-card" style="padding:0;overflow:hidden;">
+        ${list.length === 0 ? `<div class="adm-empty" style="padding:36px 20px;">No customer feedbacks found yet. Verified buyers can leave 1–5 star feedback right after checkout on their paid invoice page.</div>` : `
+        <div class="adm-table-wrap">
+          <table class="adm-table">
+            <thead>
+              <tr>
+                <th>Buyer / Order</th>
+                <th>Rating</th>
+                <th>Feedback &amp; Admin Reply</th>
+                <th>Status</th>
+                <th>Date</th>
+                <th style="text-align:right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map((r) => `
+                <tr>
+                  <td style="min-width:165px;">
+                    <div style="font-weight:600;color:#fff;">${esc(r.author)}</div>
+                    ${r.email ? `<div style="font-size:12px;color:var(--muted);">${esc(r.email)}</div>` : ''}
+                    ${r.orderId ? `<div style="font-size:11.5px;font-family:var(--mono);color:#93c5fd;margin-top:2px;">#${esc(r.orderId)}</div>` : '<div style="font-size:11.5px;color:var(--muted);">Manual entry</div>'}
+                    ${r.productName ? `<div style="font-size:11.5px;color:#cbd5e1;margin-top:2px;">${esc(r.productName)}</div>` : ''}
+                  </td>
+                  <td style="white-space:nowrap;">${renderAdminStars(r.rating)}<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">${r.rating} / 5</div></td>
+                  <td style="max-width:420px;">
+                    <div style="color:#f4f5f8;font-size:13.5px;line-height:1.5;white-space:pre-line;word-break:break-word;">${esc(r.quote)}</div>
+                    ${r.adminReply ? `
+                      <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.28);">
+                        <div style="font-size:11px;font-weight:700;color:#93c5fd;margin-bottom:2px;">Reply (${esc(r.adminRepliedBy || 'SlickCheats Team')})</div>
+                        <div style="font-size:12.5px;color:#dbeafe;white-space:pre-line;word-break:break-word;">${esc(r.adminReply)}</div>
+                      </div>` : ''}
+                  </td>
+                  <td>${r.isPublished ? statusBadge('Active') : statusBadge('Pending')}</td>
+                  <td style="white-space:nowrap;font-size:12.5px;color:var(--muted);">${esc(fmtDate(r.createdAt))}</td>
+                  <td style="text-align:right;white-space:nowrap;">
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-primary" data-rev-reply="${esc(r.id)}">${r.adminReply ? 'Edit Reply' : 'Reply'}</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-rev-edit="${esc(r.id)}">Edit</button>
+                    <button type="button" class="adm-btn adm-btn-sm adm-btn-danger-ghost" data-rev-del="${esc(r.id)}">Delete</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`}
+      </div>
+    `;
+
+    const byId = new Map(list.map((r) => [r.id, r]));
+    const applyFilter = () => loadReviews({
+      q: document.getElementById('rev-q')?.value.trim() || '',
+      rating: document.getElementById('rev-rating')?.value || '',
+      status: document.getElementById('rev-status')?.value || '',
+    });
+
+    document.getElementById('rev-filter-btn')?.addEventListener('click', applyFilter);
+    document.getElementById('rev-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') applyFilter(); });
+    document.getElementById('rev-rating')?.addEventListener('change', applyFilter);
+    document.getElementById('rev-status')?.addEventListener('change', applyFilter);
+    document.getElementById('rev-add-btn')?.addEventListener('click', () => openReviewEditorModal(null, filters));
+
+    content.querySelectorAll('[data-rev-reply]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rev = byId.get(btn.getAttribute('data-rev-reply'));
+        if (rev) openReviewReplyModal(rev, filters);
+      });
+    });
+    content.querySelectorAll('[data-rev-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const rev = byId.get(btn.getAttribute('data-rev-edit'));
+        if (rev) openReviewEditorModal(rev, filters);
+      });
+    });
+    content.querySelectorAll('[data-rev-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const rev = byId.get(btn.getAttribute('data-rev-del'));
+        if (!rev) return;
+        if (!window.confirm(`Permanently delete feedback from "${rev.author}"?`)) return;
+        try {
+          await api(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, { method: 'DELETE' });
+          toast('Feedback deleted.');
+          await loadReviews(filters);
+        } catch (err) {
+          toast(err.message, 'err');
+        }
+      });
+    });
+  }
+
+  function openReviewReplyModal(rev, filters) {
+    openModal(
+      `Reply to ${rev.author}`,
+      `
+      <div style="padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid var(--border);margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong>${esc(rev.author)}</strong>
+          ${renderAdminStars(rev.rating)}
+        </div>
+        <div style="font-size:13.5px;color:#cbd5e1;white-space:pre-line;">${esc(rev.quote)}</div>
+      </div>
+      <div class="adm-field">
+        <label for="m-rev-reply">Official SlickCheats Reply (leave empty to remove reply)</label>
+        <textarea id="m-rev-reply" class="adm-textarea" rows="4" maxlength="600" placeholder="Thanks for your feedback! Glad everything worked smoothly...">${esc(rev.adminReply || '')}</textarea>
+      </div>
+      `,
+      `
+      <button type="button" class="adm-btn adm-btn-ghost" id="m-rev-cancel">Cancel</button>
+      <button type="button" class="adm-btn adm-btn-primary" id="m-rev-save-reply">Save Reply</button>
+      `
+    );
+    document.getElementById('m-rev-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('m-rev-save-reply')?.addEventListener('click', async () => {
+      const replyText = document.getElementById('m-rev-reply')?.value || '';
+      try {
+        await api(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, {
+          method: 'PATCH',
+          body: { admin_reply: replyText },
+        });
+        closeModal();
+        toast(replyText.trim() ? 'Reply published.' : 'Reply cleared.');
+        await loadReviews(filters);
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+  }
+
+  function openReviewEditorModal(rev, filters) {
+    const isNew = !rev;
+    openModal(
+      isNew ? 'Add Customer Feedback' : `Edit Feedback — ${rev.author}`,
+      `
+      <div class="adm-form-grid">
+        <div class="adm-field">
+          <label for="m-rev-author">Author Name</label>
+          <input id="m-rev-author" class="adm-input" maxlength="32" value="${esc(rev ? rev.author : '')}" placeholder="e.g. kris.v" />
+        </div>
+        <div class="adm-field">
+          <label for="m-rev-rating">Star Rating (1–5)</label>
+          <select id="m-rev-rating" class="adm-select">
+            ${[5, 4, 3, 2, 1].map((n) => `<option value="${n}" ${(rev ? rev.rating : 5) === n ? 'selected' : ''}>${'★'.repeat(n)} (${n} / 5)</option>`).join('')}
+          </select>
+        </div>
+        <div class="adm-field" style="grid-column:1 / -1;">
+          <label for="m-rev-prod">Product Name (optional)</label>
+          <input id="m-rev-prod" class="adm-input" maxlength="120" value="${esc(rev ? (rev.productName || '') : '')}" placeholder="e.g. Fortnite External" />
+        </div>
+        <div class="adm-field" style="grid-column:1 / -1;">
+          <label for="m-rev-quote">Feedback Comment</label>
+          <textarea id="m-rev-quote" class="adm-textarea" rows="3" maxlength="600" placeholder="Customer feedback text...">${esc(rev ? rev.quote : '')}</textarea>
+        </div>
+        <div class="adm-field" style="grid-column:1 / -1;">
+          <label for="m-rev-reply-edit">Admin Reply (optional)</label>
+          <textarea id="m-rev-reply-edit" class="adm-textarea" rows="2" maxlength="600" placeholder="Optional reply from SlickCheats Team...">${esc(rev ? (rev.adminReply || '') : '')}</textarea>
+        </div>
+        <div class="adm-field" style="grid-column:1 / -1;">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="m-rev-pub" ${!rev || rev.isPublished ? 'checked' : ''} />
+            <span>Published on storefront (/reviews/ &amp; homepage)</span>
+          </label>
+        </div>
+      </div>
+      `,
+      `
+      <button type="button" class="adm-btn adm-btn-ghost" id="m-rev-ed-cancel">Cancel</button>
+      <button type="button" class="adm-btn adm-btn-primary" id="m-rev-ed-save">${isNew ? 'Create Feedback' : 'Save Changes'}</button>
+      `
+    );
+    document.getElementById('m-rev-ed-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('m-rev-ed-save')?.addEventListener('click', async () => {
+      const payload = {
+        author: document.getElementById('m-rev-author')?.value.trim() || '',
+        rating: Number(document.getElementById('m-rev-rating')?.value || 5),
+        product_name: document.getElementById('m-rev-prod')?.value.trim() || '',
+        quote: document.getElementById('m-rev-quote')?.value.trim() || '',
+        admin_reply: document.getElementById('m-rev-reply-edit')?.value || '',
+        is_published: Boolean(document.getElementById('m-rev-pub')?.checked),
+      };
+      try {
+        if (isNew) {
+          await api('/api/admin/reviews', { method: 'POST', body: payload });
+          toast('Feedback added.');
+        } else {
+          await api(`/api/admin/reviews/${encodeURIComponent(rev.id)}`, { method: 'PATCH', body: payload });
+          toast('Feedback updated.');
+        }
+        closeModal();
+        await loadReviews(filters);
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // PATH-BASED ROUTER (/admin/products, /admin/products/new, /admin/products/:id/edit, /admin/tickets/:id, etc.)
   // ---------------------------------------------------------------------------
   function sectionToPath(sec) {
@@ -2196,7 +2433,8 @@ const { valid, product, tier, status } = await res.json();</pre>
       else if (currentSection === 'tickets') {
         if (route.mode === 'detail' && route.ticketId) await loadTicketDetail(route.ticketId);
         else await loadTickets();
-      } else if (currentSection === 'settings') await loadSettings();
+      } else if (currentSection === 'reviews') await loadReviews();
+      else if (currentSection === 'settings') await loadSettings();
       else if (currentSection === 'api') await loadApiKeys();
       else if (currentSection === 'audit') await loadAudit();
     } catch (err) {

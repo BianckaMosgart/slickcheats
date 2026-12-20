@@ -29,6 +29,7 @@ const cryptoPay = require('./lib/crypto-payments');
 const { createNowPayments, currencies: nowCurrencies, paymentId: nowPaymentId, webhookPath: nowWebhookPath } = require('./lib/nowpayments');
 const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
+const { createReviewStore } = require('./lib/review-store');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 const { buildWelcomeEmail, buildOrderCreatedEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
 const eonReseller = require('./lib/eon-reseller');
@@ -831,12 +832,14 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
     return '<span style="padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:#9ca3af;font-size:11.5px;font-weight:700;text-transform:capitalize;">' + esc(low) + '</span>';
   };
 
+  const reviewedOrdersMap = await reviewStore.getReviewedOrderIds(allOrders.filter((o) => String(o.status || 'paid').toLowerCase() === 'paid').map((o) => o.orderId));
   const ordersListHtml = allOrders.length === 0
     ? `<div class="cs-acc-empty-box">You have not placed any orders yet. <a href="/store/">Browse the store →</a></div>`
     : `<div class="cs-key-list">
         ${allOrders.map((o) => {
           const st = String(o.status || 'paid').toLowerCase();
           const remMins = st === 'pending' && o.expiresAt ? Math.max(0, Math.ceil((o.expiresAt - Date.now()) / 60000)) : 0;
+          const revInfo = st === 'paid' ? reviewedOrdersMap.get(o.orderId) : null;
           return `
           <div class="cs-key-card">
             <div class="cs-key-head" style="flex-wrap:wrap;gap:10px;">
@@ -848,6 +851,7 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <span>${esc(o.date || '')} · ${esc(o.method || 'Crypto')} · <strong>${esc(o.total || '')}</strong></span>
                 ${st === 'pending' && o.invoiceUrl ? `<a href="${esc(o.invoiceUrl)}" class="cs-cta" style="width:auto;height:34px;padding:0 14px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;">Pay now →</a>` : ''}
+                ${st === 'paid' && o.invoiceUrl ? `<a href="${esc(o.invoiceUrl)}#feedback" class="cs-btn-ghost" style="height:32px;padding:0 12px;font-size:12px;border-color:rgba(250,204,21,0.35);color:#fde047;">${revInfo ? `★ Edit Feedback (${revInfo.rating}★)` : '★ Leave Feedback'}</a>` : ''}
                 ${o.invoiceUrl && st !== 'pending' ? `<a href="${esc(o.invoiceUrl)}" class="cs-btn-ghost" style="height:32px;padding:0 12px;font-size:12px;">Invoice</a>` : ''}
                 ${o.invoicePdfUrl ? `<a href="${esc(o.invoicePdfUrl)}" target="_blank" rel="noopener" class="cs-btn-ghost" style="height:32px;padding:0 12px;font-size:12px;">PDF</a>` : ''}
               </div>
@@ -1153,6 +1157,119 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
   const statusUrl = `/api/orders/${encodeURIComponent(ord.orderId)}${accessQs}`;
   const loaderFiles = st === 'paid' ? await listLoaderFiles() : [];
   const { loaderMap: invLoaderMap } = st === 'paid' ? await resolveLoadersForItems(ord.deliveredItems) : { loaderMap: new Map() };
+  const existingReview = st === 'paid' ? await reviewStore.getByOrderId(ord.orderId) : null;
+  const reviewEndpoint = `/api/orders/${encodeURIComponent(ord.orderId)}/review${accessQs}`;
+  const defaultRevAuthor = existingReview
+    ? existingReview.author
+    : ((ord.username && ord.username.toLowerCase() !== 'guest') ? ord.username : String(ord.email || '').split('@')[0].slice(0, 18));
+  const initStars = existingReview ? existingReview.rating : 5;
+  const feedbackCardHtml = st === 'paid' ? `
+    <div id="feedback" class="cs-card" style="text-align:left;margin-top:20px;display:grid;gap:14px;padding:22px;border-radius:16px;background:rgba(10,16,30,0.88);border:1px solid rgba(96,165,250,0.22);">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#fde047;">Verified Buyer Feedback</div>
+          <h3 style="margin:3px 0 0;font-size:19px;font-weight:700;color:#fff;" id="sc-fb-heading">${existingReview ? 'Edit your feedback' : 'Rate your experience'}</h3>
+        </div>
+        <span style="font-size:12px;color:#94a3b8;">1–5 stars · editable anytime</span>
+      </div>
+      ${existingReview && existingReview.adminReply ? `
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.32);">
+        <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#93c5fd;margin-bottom:4px;">SlickCheats Team Reply</div>
+        <div style="font-size:13.5px;line-height:1.55;color:#dbeafe;white-space:pre-line;">${esc(existingReview.adminReply)}</div>
+      </div>` : ''}
+      <form id="sc-fb-form" data-endpoint="${esc(reviewEndpoint)}" style="display:grid;gap:12px;">
+        <div>
+          <label style="display:block;font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:6px;">Your Rating</label>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div id="sc-fb-stars" style="display:inline-flex;gap:4px;" role="radiogroup" aria-label="Star rating">
+              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="sc-star-btn" data-star="${n}" aria-label="${n} star${n > 1 ? 's' : ''}" style="background:none;border:0;padding:2px 3px;cursor:pointer;font-size:28px;line-height:1;transition:transform .12s;color:${n <= initStars ? '#facc15' : 'rgba(148,163,184,0.3)'};">★</button>`).join('')}
+            </div>
+            <span id="sc-fb-star-label" style="font-size:13px;font-weight:600;color:#fde047;margin-left:6px;">${['', '1 / 5 · Poor', '2 / 5 · Fair', '3 / 5 · Good', '4 / 5 · Great', '5 / 5 · Excellent'][initStars]}</span>
+            <input type="hidden" id="sc-fb-rating" name="rating" value="${initStars}" />
+          </div>
+        </div>
+        <div>
+          <label for="sc-fb-author" style="display:block;font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:6px;">Display Name</label>
+          <input id="sc-fb-author" name="author" type="text" maxlength="32" value="${esc(defaultRevAuthor)}" placeholder="Your nickname" style="width:100%;box-sizing:border-box;padding:10px 13px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(5,10,24,0.85);color:#fff;font-size:14px;outline:none;" />
+        </div>
+        <div>
+          <label for="sc-fb-quote" style="display:block;font-size:12px;font-weight:600;color:#cbd5e1;margin-bottom:6px;">Your Feedback</label>
+          <textarea id="sc-fb-quote" name="quote" rows="3" maxlength="600" required placeholder="Share how fast delivery and setup went..." style="width:100%;box-sizing:border-box;padding:10px 13px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(5,10,24,0.85);color:#fff;font-size:14px;line-height:1.5;resize:vertical;outline:none;">${esc(existingReview ? existingReview.quote : '')}</textarea>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <span id="sc-fb-status" style="font-size:13px;color:#94a3b8;"></span>
+          <button type="submit" id="sc-fb-submit" class="cs-cta" style="width:auto;height:40px;padding:0 20px;font-size:13.5px;">${existingReview ? 'Save Changes' : 'Publish Feedback'}</button>
+        </div>
+      </form>
+      <script>
+      (function(){
+        var form = document.getElementById('sc-fb-form');
+        if (!form) return;
+        var stars = Array.prototype.slice.call(form.querySelectorAll('.sc-star-btn'));
+        var ratingInput = document.getElementById('sc-fb-rating');
+        var labelEl = document.getElementById('sc-fb-star-label');
+        var statusEl = document.getElementById('sc-fb-status');
+        var btn = document.getElementById('sc-fb-submit');
+        var heading = document.getElementById('sc-fb-heading');
+        var labels = ['', '1 / 5 · Poor', '2 / 5 · Fair', '3 / 5 · Good', '4 / 5 · Great', '5 / 5 · Excellent'];
+        function paint(val) {
+          stars.forEach(function(b) {
+            var n = Number(b.getAttribute('data-star'));
+            b.style.color = n <= val ? '#facc15' : 'rgba(148,163,184,0.3)';
+          });
+          if (labelEl) labelEl.textContent = labels[val] || '';
+        }
+        stars.forEach(function(b) {
+          b.addEventListener('click', function() {
+            var v = Number(b.getAttribute('data-star')) || 5;
+            ratingInput.value = String(v);
+            paint(v);
+          });
+          b.addEventListener('mouseenter', function() {
+            paint(Number(b.getAttribute('data-star')) || 5);
+          });
+        });
+        document.getElementById('sc-fb-stars').addEventListener('mouseleave', function() {
+          paint(Number(ratingInput.value) || 5);
+        });
+        form.addEventListener('submit', async function(e) {
+          e.preventDefault();
+          var rating = Number(ratingInput.value) || 5;
+          var author = (document.getElementById('sc-fb-author').value || '').trim();
+          var quote = (document.getElementById('sc-fb-quote').value || '').trim();
+          if (quote.length < 3) {
+            statusEl.style.color = '#f87171';
+            statusEl.textContent = 'Please write at least 3 characters.';
+            return;
+          }
+          var csrfMatch = document.cookie.match(/(?:^|;\\s*)core_csrf=([^;]+)/);
+          var csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : '';
+          btn.disabled = true;
+          statusEl.style.color = '#93c5fd';
+          statusEl.textContent = 'Saving feedback...';
+          try {
+            var r = await fetch(form.getAttribute('data-endpoint'), {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+              body: JSON.stringify({ rating: rating, author: author, quote: quote })
+            });
+            var d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error || 'Could not save feedback.');
+            statusEl.style.color = '#34d399';
+            statusEl.textContent = 'Feedback saved & published on Reviews! You can edit it anytime.';
+            btn.textContent = 'Save Changes';
+            if (heading) heading.textContent = 'Edit your feedback';
+          } catch (err) {
+            statusEl.style.color = '#f87171';
+            statusEl.textContent = err.message || 'Could not save feedback.';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      })();
+      </script>
+    </div>` : '';
   const downloads = st === 'paid'
     ? loaderFiles.map((fname) => ({
         filename: fname,
@@ -1199,6 +1316,7 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
         </div>
         ${downloads.length ? `<div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">${downloads.map((d) => `<a href="${esc(d.url)}" class="cs-btn-ghost">Download ${esc(d.filename)}</a>`).join('')}</div>` : ''}
         ${(ord.deliveredItems || []).some(isFortniteItem) ? renderFortniteExternalGuideHtml() : ''}
+        ${feedbackCardHtml}
         <div class="cs-success-actions">
           <a href="/account/?tab=orders" class="cs-btn-ghost">My orders</a>
           <a href="/account/?tab=guides" class="cs-btn-ghost">Setup guide</a>
@@ -1393,6 +1511,7 @@ const dbCtx = createDatabase({
 });
 const orderStore = createOrderStore({ dbCtx, catalog, CURRENCIES });
 const affiliateStore = createAffiliateStore({ dbCtx });
+const reviewStore = createReviewStore({ dbCtx });
 
 const shopStorage = createShopStorage({
   url: SUPABASE_URL,
@@ -2018,6 +2137,7 @@ const adminHandler = createAdminHandler({
   shopStorage,
   sendTransactionalEmail,
   parseCookies,
+  reviewStore,
 });
 
 async function handleRequest(req, res) {
@@ -2566,6 +2686,54 @@ async function handleRequest(req, res) {
               : 'This order is below the crypto minimum for the selected network. Add to your cart or choose another payment method.')
           : 'Could not create a crypto invoice. Try again shortly or choose another payment method.',
       }));
+    }
+  }
+
+  // 1.9 Verified Buyer Post-Purchase Feedback API (GET/POST /api/orders/:orderId/review — 1-5 stars, editable anytime)
+  const orderReviewMatch = pathname.match(/^\/api\/orders\/([A-Z0-9-]+)\/review$/i);
+  if (orderReviewMatch && (req.method === 'GET' || req.method === 'POST')) {
+    try {
+      const orderId = orderReviewMatch[1].toUpperCase();
+      const ord = await orderStore.getOrder(orderId);
+      const { sid } = getSession(req, res);
+      const user = await getAuthUser(req, res).catch(() => null);
+      const ownerAccess = Boolean(ord && orderStore.canAccessOrder(ord, { user, sessionId: sid }));
+      const emailAccess = Boolean(ord && query.access && sec.verifyOrderAccessToken(ord.orderId, ord.email, query.access));
+      if (!ownerAccess && !emailAccess) {
+        res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: false, error: 'Order not found.' }));
+      }
+      if (req.method === 'GET') {
+        const review = await reviewStore.getByOrderId(ord.orderId);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: true, review }));
+      }
+      const csrf = sec.verifyCsrf(req, cookies);
+      if (!csrf.ok) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: csrf.reason }));
+      }
+      const ip = adminHandler.getClientIp(req);
+      const rl = sec.checkRateLimit(`review:${ip}`, 20, 10 * 60 * 1000);
+      if (!rl.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ ok: false, error: 'Too many feedback submissions. Please try again in a few minutes.' }));
+      }
+      const rawBody = await readBody(req, 16 * 1024);
+      let payload = {};
+      try { payload = JSON.parse(rawBody || '{}'); } catch { payload = {}; }
+      const saved = await reviewStore.upsertOrderReview({
+        order: ord,
+        user,
+        author: payload.author,
+        rating: payload.rating,
+        quote: payload.quote,
+      });
+      res.writeHead(saved.ok ? 200 : (saved.status || 400), { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      return res.end(JSON.stringify(saved));
+    } catch {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: false, error: 'Could not save feedback right now.' }));
     }
   }
 
@@ -3357,7 +3525,8 @@ async function handleRequest(req, res) {
     let v3Html = null;
 
     if (norm === '/') {
-      v3Html = uiV3.renderHome({ currency });
+      const liveReviews = await reviewStore.listPublished();
+      v3Html = uiV3.renderHome({ currency, liveReviews });
     } else if (norm === '/store/') {
       v3Html = uiV3.renderStoreCatalog({ currency });
     } else if (norm === '/status/') {
@@ -3368,7 +3537,8 @@ async function handleRequest(req, res) {
       v3Html = uiV3.renderAuthPage('register', { currency });
     } else if (norm === '/reviews/') {
       const pageNum = Number(new URL(req.url, 'http://localhost').searchParams.get('page')) || 1;
-      v3Html = uiV3.renderReviewsPage({ currency, page: pageNum });
+      const liveReviews = await reviewStore.listPublished();
+      v3Html = uiV3.renderReviewsPage({ currency, page: pageNum, liveReviews });
     } else if (['/dma/', '/support/', '/faq/', '/forums/', '/shipping/', '/online/'].includes(norm)) {
       v3Html = uiV3.renderSimplePage(norm.slice(1, -1), { currency });
     } else if (norm.startsWith('/agreements/')) {
@@ -3499,7 +3669,7 @@ async function pollPendingCryptoInvoices() {
 }
 
 const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
-Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), affiliateStore.ensureSchema(), refreshCatalog({ fresh: true })]).then(() => {
+Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), affiliateStore.ensureSchema(), reviewStore.ensureSchema(), refreshCatalog({ fresh: true })]).then(() => {
   server.listen(PORT, host, () => {
     console.log(`SlickCheats listening on ${host}:${PORT}`);
     const pollTimer = setInterval(pollPendingCryptoInvoices, 20_000);
