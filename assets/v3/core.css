@@ -934,8 +934,8 @@ button, input, select { font-family: inherit; }
 .v3-games-grid.has-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .v3-games-grid.has-3 .v3-game-card,
 .v3-games-grid.has-4 .v3-game-card {
-  min-height: 170px;
-  aspect-ratio: 2.22 / 1;
+  min-height: 158px;
+  aspect-ratio: 2.45 / 1;
 }
 
 .v3-game-card {
@@ -2347,8 +2347,8 @@ button, input, select { font-family: inherit; }
     grid-template-columns: 1fr;
   }
   .v3-pdp-bullets.is-two-col { grid-template-columns: 1fr; }
-  .v3-game-card { min-height: 162px; aspect-ratio: 2.15 / 1; }
-  .v3-game-card-bg { object-position: 46% center; }
+  .v3-game-card { min-height: 146px; aspect-ratio: 2.42 / 1; }
+  .v3-game-card-bg { object-position: center center; }
   .v3-game-card-top { padding: 12px 14px 0; }
   .v3-game-card-foot { padding: 14px 16px; }
   .v3-shop-search-wrap { max-width: 100%; width: 100%; }
