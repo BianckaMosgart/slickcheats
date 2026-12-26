@@ -101,7 +101,7 @@
     const s = String(st || '');
     const low = s.toLowerCase();
     if (['active', 'paid', 'undetected', 'available', 'delivered', 'answered'].includes(low)) return `<span class="adm-badge is-green">● ${esc(s)}</span>`;
-    if (['updating', 'testing', 'pending', 'staff', 'waiting', 'high'].includes(low)) return `<span class="adm-badge is-amber">● ${esc(s)}</span>`;
+    if (['updating', 'testing', 'pending', 'staff', 'waiting', 'high', 'support_required', 'support required'].includes(low)) return `<span class="adm-badge is-amber">● ${esc(s)}</span>`;
     if (['risky', 'revoked', 'refunded', 'failed', 'banned', 'out of stock', 'urgent'].includes(low)) return `<span class="adm-badge is-red">● ${esc(s)}</span>`;
     if (['admin', 'sold', 'open'].includes(low)) return `<span class="adm-badge is-blue">${esc(s)}</span>`;
     return `<span class="adm-badge">${esc(s)}</span>`;
@@ -317,7 +317,7 @@
                       <td><code>${esc(o.id)}</code></td>
                       <td>${esc(o.email)}</td>
                       <td><strong>${fmtEur(o.total_eur)}</strong></td>
-                      <td>${statusBadge(o.payment_status || 'Paid')}</td>
+                      <td>${o.manual_support_required ? statusBadge('Support Required') : statusBadge(o.payment_status || 'Paid')}</td>
                     </tr>`).join('')}
               </tbody>
             </table>
@@ -1063,7 +1063,7 @@
                     <td><strong>${esc(o.email)}</strong><div style="font-size:11.5px;color:var(--muted);">IP: ${esc(o.ip_address || '—')}</div></td>
                     <td><span class="adm-badge">${esc(o.payment_method)}</span></td>
                     <td><strong>${fmtEur(o.total_eur)}</strong>${o.coupon_code ? `<div style="font-size:11px;color:var(--green);">${esc(o.coupon_code)}</div>` : ''}</td>
-                    <td>${statusBadge(o.payment_status || 'Paid')}</td>
+                    <td>${o.manual_support_required ? statusBadge('Support Required') : statusBadge(o.payment_status || 'Paid')}</td>
                     <td style="color:var(--muted);">${fmtDate(o.created_at)}</td>
                     <td style="text-align:right;"><button type="button" class="adm-btn adm-btn-sm adm-btn-ghost" data-view-ord="${esc(o.id)}">Details</button></td>
                   </tr>`).join('')}
@@ -1091,7 +1091,7 @@
           `<div style="display:grid;gap:14px;">
             <div class="adm-form-grid">
               <div><small style="color:var(--muted);">Customer Email</small><div><strong>${esc(o.email)}</strong></div></div>
-              <div><small style="color:var(--muted);">Order Status</small><div>${statusBadge(st)} · ${esc(o.payment_method)}</div></div>
+              <div><small style="color:var(--muted);">Order Status</small><div>${o.manual_support_required ? statusBadge('Support Required') : statusBadge(st)} · ${esc(o.payment_method)}</div></div>
               <div><small style="color:var(--muted);">Total / Coupon</small><div><strong>${fmtEur(o.total_eur)}</strong> ${o.coupon_code ? `(${esc(o.coupon_code)})` : ''}</div></div>
               <div><small style="color:var(--muted);">Customer IP</small><div><code>${esc(o.ip_address || '127.0.0.1')}</code></div></div>
             </div>
@@ -1107,7 +1107,8 @@
                   </div>`).join('')}
             </div>
           </div>`,
-          `${st === 'pending' ? `<button type="button" class="adm-btn adm-btn-primary" id="oa-mark-paid">Mark as Paid</button>` : ''}
+          `${['pending', 'expired', 'late_payment_review'].includes(st) ? `<button type="button" class="adm-btn" id="oa-req-support" style="background:rgba(245,158,11,0.18);border:1px solid rgba(251,191,36,0.45);color:#fde68a;">Request Admin Support</button>` : ''}
+           ${st === 'pending' ? `<button type="button" class="adm-btn adm-btn-primary" id="oa-mark-paid">Mark as Paid</button>` : ''}
            ${st === 'pending' ? `<button type="button" class="adm-btn adm-btn-danger-ghost" id="oa-cancel">Cancel Order</button>` : ''}
            <button type="button" class="adm-btn adm-btn-ghost" id="oa-resend">Resend Invoice</button>
            ${st === 'paid' ? `<button type="button" class="adm-btn adm-btn-danger-ghost" id="oa-refund">Refund &amp; Revoke</button>` : ''}`
@@ -1115,7 +1116,11 @@
         const runAct = async (action) => {
           let note = '';
           let confirmed = false;
-          if (action === 'mark_paid') {
+          if (action === 'request_support') {
+            if (!confirm(`Mark #${o.id} as Completed (Request Admin Support) WITHOUT calling Eon?\n\n• No Eon key will be generated and Eon balance will NEVER be deducted for this order (even after restock).\n• The customer will be told to open a Discord support ticket with #${o.id}.`)) return;
+            note = prompt('Optional internal note (e.g. Eon empty / key delivered in ticket):', 'Eon balance empty — customer to open Discord ticket') ?? '';
+            confirmed = true;
+          } else if (action === 'mark_paid') {
             if (!confirm(`Confirm payment for order #${o.id} (€${(parseFloat(o.total_eur) || 0).toFixed(2)})?\nThis will unlock digital delivery and keys.`)) return;
             note = prompt('Optional payment confirmation note (e.g. TX ID / Bank Ref):', '') ?? '';
             confirmed = true;
@@ -1128,11 +1133,13 @@
           }
           try {
             await api(`/api/admin/orders/${encodeURIComponent(o.id)}/action`, { method: 'POST', body: { action, note, reason: note, confirmed } });
-            toast(`Order ${action} completed`);
+            toast(action === 'request_support' ? 'Order locked for Discord Support (zero Eon deduction)' : `Order ${action} completed`);
             closeModal();
             loadOrders(filters);
           } catch (err) { toast(err.message, 'err'); }
         };
+        const reqSupBtn = document.getElementById('oa-req-support');
+        if (reqSupBtn) reqSupBtn.onclick = () => runAct('request_support');
         const mpBtn = document.getElementById('oa-mark-paid');
         if (mpBtn) mpBtn.onclick = () => runAct('mark_paid');
         const cnBtn = document.getElementById('oa-cancel');

@@ -856,19 +856,28 @@ async function renderAccountPage(user, initialTab = 'orders', currency = 'EUR') 
                 ${o.invoicePdfUrl ? `<a href="${esc(o.invoicePdfUrl)}" target="_blank" rel="noopener" class="cs-btn-ghost" style="height:32px;padding:0 12px;font-size:12px;">PDF</a>` : ''}
               </div>
             </div>
-            ${(o.items || []).map((it) => `
+            ${(o.items || []).map((it) => {
+              const needSupport = st === 'paid' && isManualSupportItem(it);
+              return `
               <div style="margin-top:10px;">
-                <div style="display:flex;justify-content:space-between;font-size:13px;color:#cfd3dc;margin-bottom:6px;">
+                <div style="display:flex;justify-content:space-between;font-size:13px;color:#cfd3dc;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
                   <span><strong>${esc(it.title)}</strong> · ${esc(it.variantLabel || 'Standard')} (×${it.qty || 1})</span>
-                  ${st === 'paid' ? '<span class="cs-pill-undetected">Delivered</span>' : '<span style="color:#8a8a91;font-size:12px;">Awaiting payment</span>'}
+                  ${needSupport
+                    ? '<span style="padding:2px 9px;border-radius:999px;background:rgba(245,158,11,0.16);border:1px solid rgba(251,191,36,0.4);color:#fde68a;font-size:11.5px;font-weight:700;">Open Discord Ticket</span>'
+                    : (st === 'paid' ? '<span class="cs-pill-undetected">Delivered</span>' : '<span style="color:#8a8a91;font-size:12px;">Awaiting payment</span>')}
                 </div>
-                ${st === 'paid' && it.key ? `
+                ${needSupport ? `
+                  <div style="padding:10px 12px;border-radius:10px;background:rgba(245,158,11,0.10);border:1px solid rgba(251,191,36,0.32);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <span style="font-size:12.5px;color:#fde68a;">Payment confirmed — open a Discord ticket with <strong>#${esc(o.orderId)}</strong> to claim your key.</span>
+                    <a href="https://discord.gg/slickcheats" target="_blank" rel="noopener" class="cs-copy-btn" style="text-decoration:none;">Open Ticket →</a>
+                  </div>`
+                : (st === 'paid' && it.key ? `
                   <div class="cs-key-box">
                     <code>${esc(it.key)}</code>
                     <button type="button" class="cs-copy-btn" data-copy-key="${esc(it.key)}">Copy key</button>
-                  </div>` : ''}
-              </div>
-            `).join('')}
+                  </div>` : '')}
+              </div>`;
+            }).join('')}
           </div>`;
         }).join('')}
       </div>`;
@@ -1285,7 +1294,47 @@ async function renderInvoicePage(ord, currency, { accessToken = '', viewerSessio
   const footerStart = shellBottom.indexOf('<footer');
   const tailScripts = footerStart !== -1 ? shellBottom.slice(shellBottom.indexOf('</footer>') + 9) : shellBottom;
 
-  const bodyHtml = st === 'paid'
+  const isManualSupportInv = st === 'paid' && isManualSupportOrder(ord);
+  const bodyHtml = st === 'paid' && isManualSupportInv
+    ? `
+      <section class="cs-success">
+        <div class="cs-success-badge" style="background:rgba(245,158,11,0.14);border-color:rgba(251,191,36,0.42);color:#fde68a;">● Payment confirmed (${esc(ord.paymentMethodLabel)}) · Order #${esc(ord.orderId)}</div>
+        <h2>Payment Confirmed — Open a Discord Ticket</h2>
+        <p class="cs-success-sub">Invoice <strong>${esc(ord.invoiceNumber)}</strong> is paid. Your order requires quick manual delivery from our team — no key was auto-generated here.</p>
+        <div class="cs-card" style="text-align:left;margin:18px 0 20px;padding:22px;border-radius:16px;background:rgba(245,158,11,0.09);border:1px solid rgba(251,191,36,0.36);display:grid;gap:14px;">
+          <div style="font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#fbbf24;">Action Required · Claim Your Key</div>
+          <div style="font-size:15px;line-height:1.6;color:#f8fafc;">
+            Please open a support ticket in our Discord server and send your Order ID below so an Admin can deliver your license key right away.
+          </div>
+          <div class="cs-key-box" style="margin:0;">
+            <code>#${esc(ord.orderId)}</code>
+            <button type="button" class="cs-copy-btn" data-copy-val="${esc(ord.orderId)}">Copy Order ID</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
+            <a href="https://discord.gg/slickcheats" target="_blank" rel="noopener" class="cs-cta" style="width:auto;height:42px;padding:0 22px;font-size:14px;text-decoration:none;display:inline-flex;align-items:center;">Open Discord Support Ticket →</a>
+          </div>
+        </div>
+        <div class="cs-key-list">
+          ${(ord.deliveredItems || []).map((it) => `
+            <div class="cs-key-card">
+              <div class="cs-key-head">
+                <strong>${esc(it.title)}</strong>
+                <span>${esc(it.variantLabel || 'Standard')} · Qty ${esc(it.qty || 1)}</span>
+              </div>
+              <div style="margin-top:8px;font-size:13px;color:#fde68a;font-weight:600;">
+                Manual delivery via Discord ticket · Include Order #${esc(ord.orderId)}
+              </div>
+            </div>`).join('')}
+        </div>
+        ${feedbackCardHtml}
+        <div class="cs-success-actions">
+          <a href="https://discord.gg/slickcheats" target="_blank" rel="noopener" class="cs-btn-ghost">Join Discord</a>
+          <a href="/account/?tab=orders" class="cs-btn-ghost">My orders</a>
+          <a href="/api/orders/${encodeURIComponent(ord.orderId)}/invoice.pdf${accessQs}" target="_blank" rel="noopener" class="cs-btn-ghost">Download Invoice PDF</a>
+          <a href="/store/" class="cs-btn-ghost">Back to store →</a>
+        </div>
+      </section>`
+    : st === 'paid'
     ? `
       <section class="cs-success">
         <div class="cs-success-badge">● Payment confirmed (${esc(ord.paymentMethodLabel)}) · Order #${esc(ord.orderId)}</div>
@@ -1617,6 +1666,151 @@ async function sendOrderCreatedEmail(order, totalFormatted) {
   } catch (error) {
     console.warn('[Order created email]', error.code || error.name);
   }
+}
+
+function isManualSupportItem(it) {
+  return Boolean(it && (it.manualSupportRequired || it.status === 'support_required'));
+}
+
+function isManualSupportOrder(ord) {
+  return Boolean(ord && Array.isArray(ord.deliveredItems) && ord.deliveredItems.length > 0 && ord.deliveredItems.some(isManualSupportItem));
+}
+
+async function sendEonManualSupportAlert(order, errMsg, { triggeredBy = 'auto' } = {}) {
+  if (!WEBHOOK_ORDER_COMPLETED) return;
+  try {
+    const isAuto = triggeredBy === 'auto';
+    await fetch(WEBHOOK_ORDER_COMPLETED, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'SlickCheats Alerts',
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: isAuto
+            ? `🟠 Eon Balance Empty — Order Locked for Discord Ticket · #${order.orderId}`
+            : `🟠 Admin Support Requested — Order Locked · #${order.orderId}`,
+          color: 0xf59e0b,
+          fields: [
+            { name: 'Order ID', value: `\`#${order.orderId}\``, inline: true },
+            { name: 'Customer Email', value: order.email || '—', inline: true },
+            { name: 'Total Paid', value: `€${Number(order.totalEur || 0).toFixed(2)}`, inline: true },
+            {
+              name: 'Action Taken',
+              value: 'Order marked **Completed (Manual Discord Support Required)** with **NO Eon key issued**. Customer was instructed to open a Discord ticket with their Order ID. Future Eon restocks will **NOT** deduct balance for this order.',
+              inline: false,
+            },
+            ...(errMsg ? [{ name: 'Reason / Eon Error', value: `\`${String(errMsg).slice(0, 900)}\``, inline: false }] : []),
+          ],
+          footer: { text: 'Deliver the key manually in Discord ticket — Eon will never auto-charge this order.' },
+          timestamp: new Date().toISOString(),
+        }],
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+  } catch {}
+}
+
+async function completeOrderManualSupport(orderId, metadata = {}) {
+  const res = await dbCtx.runTx(async () => {
+    const order = await orderStore.lockOrder(orderId);
+    if (!order) return { ok: false, status: 404, error: 'Order not found.' };
+    if (order.status === 'paid') {
+      return {
+        ok: true,
+        alreadyPaid: true,
+        manualSupportRequired: isManualSupportOrder(order),
+        order,
+      };
+    }
+
+    const allowedStatuses = metadata.isAdminOverride
+      ? ['pending', 'expired', 'late_payment_review']
+      : (metadata.verifiedStripe && order.paymentMethod === 'stripe' ? ['pending', 'expired'] : ['pending']);
+    if (!allowedStatuses.includes(order.status)) {
+      return { ok: false, status: 409, error: `Order status "${order.status}" cannot be switched to manual support.` };
+    }
+
+    const paymentReference = metadata.paymentReference || metadata.txHash;
+    if (paymentReference && !await orderStore.reservePaymentTransaction(orderId, paymentReference, metadata.coin, metadata.amountReceived)) {
+      return { ok: false, status: 409, error: 'Transaction has already been used for another order.' };
+    }
+
+    const uid = order.userId || null;
+    await dbCtx.query(
+      `INSERT INTO public.orders (
+         id, user_id, email, payment_method, payment_status, currency,
+         subtotal_eur, discount_eur, total_eur, status, ip_address, coupon_code, notes, fulfilled_at
+       ) VALUES ($1, $2, $3, $4, 'Paid', $5, round($6::numeric, 2), round($7::numeric, 2), round($8::numeric, 2), 'delivered', $9, upper($10), 'manual_support_required', now())
+       ON CONFLICT (id) DO UPDATE SET
+         payment_status = 'Paid',
+         status = 'delivered',
+         notes = 'manual_support_required',
+         fulfilled_at = COALESCE(public.orders.fulfilled_at, now())`,
+      [order.orderId, uid, order.email || '', order.paymentMethod, order.currency || 'EUR',
+        order.subEur, order.discEur, order.totalEur, order.clientIp || '', order.coupon || '']
+    );
+
+    if (String(order.coupon || '').trim()) {
+      const cRes = await dbCtx.query(
+        'SELECT id FROM public.coupons WHERE upper(code) = upper(trim($1)) AND is_active = true FOR UPDATE',
+        [order.coupon]
+      );
+      if (cRes.rows[0]) {
+        const alreadyRed = await dbCtx.query(
+          'SELECT 1 FROM public.coupon_redemptions WHERE order_id = $1 LIMIT 1',
+          [order.orderId]
+        );
+        if (!alreadyRed.rows.length) {
+          await dbCtx.query('UPDATE public.coupons SET used_count = used_count + 1 WHERE id = $1', [cRes.rows[0].id]);
+          await dbCtx.query(
+            'INSERT INTO public.coupon_redemptions (coupon_id, user_id, email, order_id) VALUES ($1, $2, $3, $4)',
+            [cRes.rows[0].id, uid, order.email || '', order.orderId]
+          );
+        }
+      }
+    }
+
+    const manualItems = (order.items || []).map((it) => ({
+      title: it.title,
+      route: it.route,
+      variantLabel: it.variantLabel || 'Standard',
+      qty: it.qty || 1,
+      key: '',
+      manualSupportRequired: true,
+      status: 'support_required',
+    }));
+
+    const paid = await orderStore.markOrderPaid(orderId, {
+      ...metadata,
+      issuedItems: manualItems,
+      note: metadata.note || 'Completed without Eon key — customer must open Discord support ticket',
+    });
+    if (!paid.ok) return paid;
+    if (!paid.alreadyPaid) {
+      await removePaidItemsFromCart(paid.order);
+      await affiliateStore.recordConversion(paid.order).catch((e) => console.error('[Affiliate conversion]', e && e.message));
+    }
+    return { ...paid, manualSupportRequired: true, newBalance: 0 };
+  });
+
+  if (res.ok && !res.alreadyPaid && res.order) {
+    const ord = res.order;
+    const totalFormatted = fmt(ord.totalEur / CURRENCIES.EUR.rate, ord.currency);
+    sendEonManualSupportAlert(ord, metadata.eonError || metadata.note || '', {
+      triggeredBy: metadata.source === 'admin-request-support' ? 'admin' : 'auto',
+    }).catch(() => {});
+
+    const pdfBuf = sec.generateInvoicePdf(ord);
+    sendTransactionalEmail(buildOrderCompletedEmail({
+      order: ord,
+      totalFormatted,
+      invoiceUrl: getEmailInvoiceUrl(ord),
+      pdfBuf,
+      loaders: [],
+    })).catch((e) => console.warn('[Manual support order email]', e && e.message));
+  }
+  return res;
 }
 
 async function sendEonFailureAlert(order, errMsg) {
@@ -1985,6 +2179,15 @@ async function settleOrder(orderId, metadata) {
     }
     if (error.isEonDeliveryError && lockedOrderForAlert) {
       console.error('[Eon Reseller]', error.message);
+      if (error.isInsufficientBalance || eonReseller.isInsufficientBalanceError(error)) {
+        // Eon balance is depleted: immediately lock/complete the order as Manual Discord Support Required
+        // so Eon is NEVER retried or charged later after balance is topped up.
+        return await completeOrderManualSupport(orderId, {
+          ...metadata,
+          eonError: error.message,
+          note: 'Eon reseller balance depleted — completed for manual Discord support (no key issued)',
+        });
+      }
       sendEonFailureAlert(lockedOrderForAlert, error.message).catch(() => {});
       return { ok: false, status: 503, error: 'Automated key delivery is temporarily unavailable. Please try again shortly or contact support.' };
     }
@@ -2000,7 +2203,7 @@ async function finalizePaidOrder(orderId, { actor, source, txHash = null, paymen
   const ord = paidRes.order;
   const totalFormatted = fmt(ord.totalEur / CURRENCIES.EUR.rate, ord.currency);
 
-  if (!paidRes.alreadyPaid) {
+  if (!paidRes.alreadyPaid && !paidRes.manualSupportRequired) {
     // Fire Completed Discord Webhook
     const meta = ord.crypto ? (cryptoPay.COIN_META[ord.crypto.coin] || {}) : {};
     const eonSummary = paidRes.eonSummary;
@@ -2134,6 +2337,7 @@ const adminHandler = createAdminHandler({
   sec,
   orderStore,
   finalizePaidOrder,
+  completeOrderManualSupport,
   shopStorage,
   sendTransactionalEmail,
   parseCookies,
