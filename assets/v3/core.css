@@ -48,7 +48,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; color-scheme: dark; overflow-x: clip; }
+html { scroll-behavior: smooth; color-scheme: dark; overflow-x: clip; zoom: 1; }
 
 body {
   margin: 0;
@@ -2696,4 +2696,24 @@ body.v3-xmas .v3-discord-banner {
   .v3-xmas-exit-card { padding: 26px 18px 20px; }
   .v3-xmas-exit-card h2 { font-size: 24px; }
   .v3-xmas-code-left strong { font-size: 16px; }
+}
+
+/* --------------------------------------------------------------------------
+   18. DESKTOP 110% VISUAL SCALE (Matches Windows/Chrome 110% Browser Zoom)
+   -------------------------------------------------------------------------- */
+@media (min-width: 900px) {
+  html { zoom: 1.1; }
+  body { min-height: calc(100vh / 1.1); }
+  .v3-hero {
+    min-height: calc(100svh / 1.1 - 76px);
+    padding: 16px 0 104px;
+  }
+  .v3-modal-body { max-height: calc(62vh / 1.1); }
+}
+
+@media (min-width: 900px) and (max-width: 980px) {
+  .v3-nav { padding: 0 10px 0 14px; gap: 8px; }
+  .v3-link { padding: 7px 9px; font-size: 13px; }
+  .v3-nav-actions { gap: 5px; }
+  .v3-nav-sep { display: none; }
 }
