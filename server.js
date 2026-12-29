@@ -30,6 +30,8 @@ const { createNowPayments, currencies: nowCurrencies, paymentId: nowPaymentId, w
 const { createV3Renderer } = require('./lib/ui-v3');
 const { createAffiliateStore, signAdminSession, verifyAdminSession } = require('./lib/affiliate-store');
 const { createReviewStore } = require('./lib/review-store');
+const { createCdnStore } = require('./lib/cdn-store');
+const { createCdnHandler } = require('./lib/cdn-routes');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 const { buildWelcomeEmail, buildOrderCreatedEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
 const eonReseller = require('./lib/eon-reseller');
@@ -1561,6 +1563,11 @@ const dbCtx = createDatabase({
 const orderStore = createOrderStore({ dbCtx, catalog, CURRENCIES });
 const affiliateStore = createAffiliateStore({ dbCtx });
 const reviewStore = createReviewStore({ dbCtx });
+const cdnStore = createCdnStore({
+  dbCtx,
+  supabaseUrl: SUPABASE_URL,
+  serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY,
+});
 
 const shopStorage = createShopStorage({
   url: SUPABASE_URL,
@@ -2344,6 +2351,14 @@ const adminHandler = createAdminHandler({
   reviewStore,
 });
 
+const cdnHandler = createCdnHandler({
+  cdnStore,
+  getAuthUser,
+  readBody,
+  getPublicOrigin,
+  sec,
+});
+
 async function handleRequest(req, res) {
   sec.applySecurityHeaders(req, res);
   const cookies = parseCookies(req);
@@ -2358,6 +2373,21 @@ async function handleRequest(req, res) {
   } catch {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify({ ok: false, error: 'Malformed URL.' }));
+  }
+
+  // Admin CDN Vault (/cdn, /cdn/f/:category/:filename, /cdn/d/:id, /api/cdn/v1/*)
+  if (pathname === '/cdn' || pathname.startsWith('/cdn/') || pathname.startsWith('/api/cdn/')) {
+    try {
+      const cdnHandled = await cdnHandler.handle(req, res, pathname, query);
+      if (cdnHandled || res.writableEnded) return;
+    } catch (err) {
+      console.error('[CDN Handler Error]', err && (err.message || err.name));
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        return res.end(JSON.stringify({ ok: false, error: sec.safeErrorMessage(err, 'CDN error.') }));
+      }
+      return;
+    }
   }
 
   // Admin Panel, Admin APIs, Developer REST APIs (/api/v1/*), Public Coupon/Settings APIs
@@ -3873,7 +3903,7 @@ async function pollPendingCryptoInvoices() {
 }
 
 const host = process.env.HOST || (process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
-Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), affiliateStore.ensureSchema(), reviewStore.ensureSchema(), refreshCatalog({ fresh: true })]).then(() => {
+Promise.all([dbCtx.query('SELECT 1 FROM shop_runtime.invoices LIMIT 0'), affiliateStore.ensureSchema(), reviewStore.ensureSchema(), cdnStore.ensureSchema(), refreshCatalog({ fresh: true })]).then(() => {
   server.listen(PORT, host, () => {
     console.log(`SlickCheats listening on ${host}:${PORT}`);
     const pollTimer = setInterval(pollPendingCryptoInvoices, 20_000);
