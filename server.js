@@ -1575,7 +1575,7 @@ const shopStorage = createShopStorage({
 });
 
 const DEFAULT_FORTNITE_LOADER = {
-  url: process.env.FORTNITE_LOADER_URL || 'https://gofile.io/d/RVehg09r',
+  url: process.env.FORTNITE_LOADER_URL || 'https://gofile.io/d/Giz8r8Wk',
   filename: process.env.FORTNITE_LOADER_FILENAME || 'Fortnite External Loader',
 };
 
