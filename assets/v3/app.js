@@ -232,6 +232,34 @@
       }
     }
     pdpForm.querySelectorAll('input[name="variant"]').forEach((r) => r.addEventListener('change', syncPrice));
+
+    // Clicking anywhere on the New Years Sale wrapper/header selects its variant
+    pdpForm.querySelectorAll('[data-select-variant]').forEach((wrap) => {
+      wrap.addEventListener('click', (ev) => {
+        if (ev.target && ev.target.closest('label.v3-variant-opt')) return;
+        const radio = wrap.querySelector('input[name="variant"]');
+        if (radio && !radio.disabled) {
+          radio.checked = true;
+          syncPrice();
+        }
+      });
+    });
+
+    // Auto-select variant when arriving via ?plan=lifetime or ?variant=<id>
+    const pdpQs = new URLSearchParams(window.location.search);
+    const wantedPlan = (pdpQs.get('plan') || pdpQs.get('variant') || '').trim().toLowerCase();
+    if (wantedPlan) {
+      const radios = Array.from(pdpForm.querySelectorAll('input[name="variant"]:not(:disabled)'));
+      const hit = radios.find((r) =>
+        String(r.value || '').toLowerCase() === wantedPlan ||
+        String(r.dataset.label || '').toLowerCase() === wantedPlan ||
+        String(r.dataset.label || '').toLowerCase().includes(wantedPlan)
+      );
+      if (hit) {
+        hit.checked = true;
+        syncPrice();
+      }
+    }
     pdpForm.querySelectorAll('[data-qty-delta]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!qtyInput) return;
@@ -504,166 +532,31 @@
   }
 
   // -------------------------------------------------------------------------
-  // 12. Christmas Edition — Gentle 60FPS Falling Snowfall Canvas
+  // 12. New Years Sale Live 3-Day Countdown (Lifetime Limited Drop)
   // -------------------------------------------------------------------------
-  if (document.body.classList.contains('v3-xmas') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const canvas = document.createElement('canvas');
-    canvas.id = 'v3-snow-canvas';
-    canvas.className = 'v3-snow-canvas';
-    canvas.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(canvas);
-
-    const ctx = canvas.getContext('2d');
-    let width = 0;
-    let height = 0;
-    let flakes = [];
-    let rafId = 0;
-
-    function initSnow() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = width <= 640 ? 26 : 52;
-      flakes = Array.from({ length: count }, () => ({
-        x: Math.random() * width,
-        y: Math.random() * height,
-        r: 1.1 + Math.random() * 2.1,
-        vy: 11 + Math.random() * 15,      // px/sec — slow, calm snowfall (refresh-rate independent)
-        vx: (Math.random() - 0.5) * 8,    // px/sec subtle drift
-        phase: Math.random() * Math.PI * 2,
-        amp: 5 + Math.random() * 8,       // px/sec gentle sway
-        alpha: 0.20 + Math.random() * 0.52,
-      }));
-    }
-
-    let t = 0;
-    let lastTs = performance.now();
-    function tickSnow(now) {
-      const dt = Math.min(0.05, Math.max(0.001, ((now || performance.now()) - lastTs) / 1000));
-      lastTs = now || performance.now();
-      if (!document.hidden) {
-        t += dt * 0.45;
-        ctx.clearRect(0, 0, width, height);
-        for (let i = 0; i < flakes.length; i++) {
-          const f = flakes[i];
-          f.y += f.vy * dt;
-          f.x += (f.vx + Math.sin(t + f.phase) * f.amp) * dt;
-          if (f.y > height + 8) { f.y = -8; f.x = Math.random() * width; }
-          if (f.x > width + 8) f.x = -8;
-          else if (f.x < -8) f.x = width + 8;
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(224, 242, 254, ${f.alpha.toFixed(2)})`;
-          ctx.fill();
+  const nysTimers = document.querySelectorAll('[data-nys-countdown]');
+  if (nysTimers.length) {
+    function tickNysCountdown() {
+      const now = Date.now();
+      nysTimers.forEach((el) => {
+        const endTs = Date.parse(el.getAttribute('data-nys-countdown') || '');
+        if (!Number.isFinite(endTs)) return;
+        const diff = Math.max(0, endTs - now);
+        if (diff <= 0) {
+          el.textContent = 'Ending soon';
+          return;
         }
-      }
-      rafId = requestAnimationFrame(tickSnow);
-    }
-
-    initSnow();
-    window.addEventListener('resize', initSnow, { passive: true });
-    rafId = requestAnimationFrame(tickSnow);
-    window.addEventListener('beforeunload', () => cancelAnimationFrame(rafId));
-  }
-
-  // -------------------------------------------------------------------------
-  // 13. Christmas 10% Coupon Popup (10CHRISTMAS) — Strictly 1x per user (Cookie + localStorage)
-  // -------------------------------------------------------------------------
-  const exitModal = document.getElementById('v3-xmas-exit-modal');
-  if (exitModal) {
-    const PROMO_KEY = 'sc_xmas10_seen';
-    const copyBtn = document.getElementById('v3-xmas-copy-btn');
-
-    function hasSeenPromo() {
-      try {
-        if (/(?:^|;\s*)sc_xmas10_seen=1(?:;|$)/.test(document.cookie || '')) return true;
-      } catch {}
-      try {
-        if (localStorage.getItem(PROMO_KEY) === '1') return true;
-      } catch {}
-      return false;
-    }
-
-    function markPromoSeen() {
-      try {
-        const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
-        document.cookie = `${PROMO_KEY}=1; path=/; max-age=31536000; SameSite=Lax${secureFlag}`;
-      } catch {}
-      try {
-        localStorage.setItem(PROMO_KEY, '1');
-      } catch {}
-    }
-
-    function hasOtherOverlayOpen() {
-      return Boolean(document.querySelector('.v3-backdrop.is-open, .v3-drawer-wrap.is-open'));
-    }
-
-    function openPromoModal(force) {
-      if (!force) {
-        if (hasSeenPromo()) return;
-        if (hasOtherOverlayOpen()) return;
-        markPromoSeen();
-      }
-      exitModal.inert = false;
-      exitModal.classList.add('is-open');
-    }
-
-    function closePromoModal() {
-      markPromoSeen();
-      if (!exitModal.classList.contains('is-open')) return;
-      exitModal.classList.remove('is-open');
-      exitModal.inert = true;
-    }
-
-    document.querySelectorAll('[data-v3-close-exit]').forEach((b) => b.addEventListener('click', closePromoModal));
-    exitModal.addEventListener('click', (e) => { if (e.target === exitModal) closePromoModal(); });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePromoModal(); });
-
-    if (copyBtn) {
-      copyBtn.addEventListener('click', async () => {
-        const code = copyBtn.dataset.copyCode || '10CHRISTMAS';
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(code);
-          } else {
-            const ta = document.createElement('textarea');
-            ta.value = code;
-            ta.style.position = 'fixed';
-            ta.style.opacity = '0';
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            ta.remove();
-          }
-        } catch {}
-        copyBtn.textContent = 'Copied ✓';
-        copyBtn.classList.add('is-copied');
-        setTimeout(() => {
-          copyBtn.textContent = 'Copy code';
-          copyBtn.classList.remove('is-copied');
-        }, 2400);
+        const totalSec = Math.floor(diff / 1000);
+        const days = Math.floor(totalSec / 86400);
+        const hrs = Math.floor((totalSec % 86400) / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        el.textContent = days > 0 ? `${days}d ${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s` : `${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s`;
       });
     }
-
-    const claimBtn = exitModal.querySelector('[data-v3-claim-exit]');
-    if (claimBtn) {
-      claimBtn.addEventListener('click', () => {
-        try { navigator.clipboard?.writeText('10CHRISTMAS'); } catch {}
-        closePromoModal();
-      });
-    }
-
-    // Instant preview override via ?test_promo=1 or ?test_exit=1
-    const qs = new URLSearchParams(window.location.search);
-    if (qs.get('test_promo') === '1' || qs.get('test_exit') === '1') {
-      setTimeout(() => openPromoModal(true), 250);
-    } else if (!hasSeenPromo()) {
-      // Show cleanly once per user after 1.8s — zero buggy mouse-movement triggers
-      setTimeout(() => openPromoModal(false), 1800);
-    }
+    tickNysCountdown();
+    setInterval(tickNysCountdown, 1000);
   }
 
   hydrateAuth();
