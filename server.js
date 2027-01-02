@@ -1575,8 +1575,8 @@ const shopStorage = createShopStorage({
 });
 
 const DEFAULT_FORTNITE_LOADER = {
-  url: process.env.FORTNITE_LOADER_URL || 'https://gofile.io/d/Giz8r8Wk',
-  filename: process.env.FORTNITE_LOADER_FILENAME || 'Fortnite External Loader',
+  url: process.env.FORTNITE_LOADER_URL || 'https://slickcheats.com/cdn/f/fortnite-external/public.exe',
+  filename: process.env.FORTNITE_LOADER_FILENAME || 'public.exe',
 };
 
 let productLoaderCache = { at: 0, byRoute: new Map() };
