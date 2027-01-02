@@ -35,6 +35,7 @@ const { createCdnHandler } = require('./lib/cdn-routes');
 const { renderAffiliateAdminHtml } = require('./lib/affiliate-admin-ui');
 const { buildWelcomeEmail, buildOrderCreatedEmail, buildOrderCompletedEmail } = require('./lib/email-templates');
 const eonReseller = require('./lib/eon-reseller');
+const pwfAuth = require('./lib/pwf-auth');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_PUB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || '';
@@ -1936,28 +1937,37 @@ async function settleOrderWithEonTx(order) {
       );
       const tierId = tierRes.rows[0]?.id || null;
 
-      const useEon = eonReseller.isEonItem(item);
+      const useEon = eonReseller.isConfigured() && eonReseller.isEonItem(item);
+      const usePwf = !useEon && pwfAuth.isConfigured() && pwfAuth.isPwfItem(item);
       let eonType = null;
       let eonProductId = null;
+      let pwfPlan = null;
       if (useEon) {
         eonType = eonReseller.mapVariantToEonType(item.variantLabel);
         eonProductId = eonReseller.getEonProductIdForItem(item);
         if (!eonType || !eonProductId) {
           throw new Error(`Unmapped Eon duration for variant "${item.variantLabel}"`);
         }
+      } else if (usePwf) {
+        pwfPlan = pwfAuth.mapVariantToPwfPlan(item.variantLabel);
+        if (!pwfPlan) {
+          throw new Error(`Unmapped PwfAuth duration for variant "${item.variantLabel}"`);
+        }
       }
-      planLines.push({ item, qty, productId, tierId, useEon, eonType, eonProductId, eonKeys: [] });
+      planLines.push({ item, qty, productId, tierId, useEon, usePwf, eonType, eonProductId, pwfPlan, eonKeys: [] });
     }
 
-    // Phase 2: Acquire Eon keys for every Eon line (reusing any crash-saved keys for this orderId first!)
+    // Phase 2: Acquire external provider keys (Eon Reseller / PwfAuth), reusing any crash-saved keys for this orderId first!
     const tagPrefix = `eon_order:${order.orderId} |`;
+    const pwfTagPrefix = `pwf_order:${order.orderId} |`;
     let totalEonCost = 0;
     let lastEonBalance = null;
     const allProviderOrderIds = [];
 
     for (const line of planLines) {
-      if (!line.useEon) continue;
+      if (!line.useEon && !line.usePwf) continue;
 
+      const activePrefix = line.usePwf ? pwfTagPrefix : tagPrefix;
       const savedRes = await dbCtx.query(
         `SELECT key_value FROM public.license_keys
          WHERE product_id = $1
@@ -1966,13 +1976,13 @@ async function settleOrderWithEonTx(order) {
            AND notes LIKE $3
          ORDER BY created_at, id
          LIMIT $4`,
-        [line.productId, line.tierId, `${tagPrefix}%`, line.qty]
+        [line.productId, line.tierId, `${activePrefix}%`, line.qty]
       );
       const alreadySaved = savedRes.rows.map((r) => r.key_value);
       const needed = line.qty - alreadySaved.length;
       const freshKeys = [];
 
-      if (needed > 0) {
+      if (needed > 0 && line.useEon) {
         try {
           const delivered = await eonReseller.deliverKeys({
             productId: line.eonProductId,
@@ -2012,11 +2022,50 @@ async function settleOrderWithEonTx(order) {
           eonErr.isEonDeliveryError = true;
           throw eonErr;
         }
+      } else if (needed > 0 && line.usePwf) {
+        try {
+          const generated = await pwfAuth.generateKeys({
+            type: line.pwfPlan.type,
+            duration: line.pwfPlan.duration,
+            count: needed,
+            note: `order:${order.orderId} ${order.email || ''}`.trim(),
+          });
+          freshKeys.push(...generated.keys);
+
+          const durLabel = generated.type === 'lifetime' ? 'lifetime' : `${generated.duration}${generated.type}`;
+          const noteStr = `${pwfTagPrefix} pwfauth | plan:${durLabel}`;
+          await persistEonKeysDurably(
+            freshKeys.map((k) => ({
+              product_id: line.productId,
+              tier_id: line.tierId,
+              key_value: k,
+              status: 'Available',
+              buyer_email: order.email || '',
+              notes: noteStr,
+            }))
+          );
+        } catch (pwfErr) {
+          if (Array.isArray(pwfErr.partialKeys) && pwfErr.partialKeys.length > 0) {
+            const partialNote = `${pwfTagPrefix} pwfauth:partial | type:${line.pwfPlan.type}`;
+            await persistEonKeysDurably(
+              pwfErr.partialKeys.map((k) => ({
+                product_id: line.productId,
+                tier_id: line.tierId,
+                key_value: k,
+                status: 'Available',
+                buyer_email: order.email || '',
+                notes: partialNote,
+              }))
+            ).catch(() => {});
+          }
+          pwfErr.isPwfDeliveryError = true;
+          throw pwfErr;
+        }
       }
 
       line.eonKeys = [...alreadySaved, ...freshKeys];
       if (line.eonKeys.length !== line.qty) {
-        throw new Error('Incomplete Eon license delivery');
+        throw new Error(line.usePwf ? 'Incomplete PwfAuth license delivery' : 'Incomplete Eon license delivery');
       }
     }
 
@@ -2064,7 +2113,7 @@ async function settleOrderWithEonTx(order) {
     }
 
     for (const line of planLines) {
-      if (line.useEon) {
+      if (line.useEon || line.usePwf) {
         const upd = await dbCtx.query(
           `UPDATE public.license_keys
            SET status = 'Sold', order_id = $1, buyer_email = $2, sold_at = now()
@@ -2073,7 +2122,7 @@ async function settleOrderWithEonTx(order) {
           [order.orderId, order.email || '', line.productId, line.eonKeys]
         );
         if (upd.rows.length !== line.qty) {
-          throw new Error('Failed to bind Eon license keys to order');
+          throw new Error(line.usePwf ? 'Failed to bind PwfAuth license keys to order' : 'Failed to bind Eon license keys to order');
         }
         for (const row of upd.rows) {
           await dbCtx.query(
@@ -2148,9 +2197,11 @@ async function settleOrder(orderId, metadata) {
         return { ok: false, status: 409, error: 'Transaction has already been used for another order.' };
       }
 
-      const usesEon = eonReseller.isConfigured() && order.items.some((it) => eonReseller.isEonItem(it));
+      const usesProvider =
+        (eonReseller.isConfigured() && order.items.some((it) => eonReseller.isEonItem(it))) ||
+        (pwfAuth.isConfigured() && order.items.some((it) => pwfAuth.isPwfItem(it)));
       let settlement;
-      if (usesEon) {
+      if (usesProvider) {
         settlement = await settleOrderWithEonTx(order);
       } else {
         const { rows } = await dbCtx.query(
@@ -2195,6 +2246,11 @@ async function settleOrder(orderId, metadata) {
           note: 'Eon reseller balance depleted — completed for manual Discord support (no key issued)',
         });
       }
+      sendEonFailureAlert(lockedOrderForAlert, error.message).catch(() => {});
+      return { ok: false, status: 503, error: 'Automated key delivery is temporarily unavailable. Please try again shortly or contact support.' };
+    }
+    if (error.isPwfDeliveryError && lockedOrderForAlert) {
+      console.error('[PwfAuth]', error.message);
       sendEonFailureAlert(lockedOrderForAlert, error.message).catch(() => {});
       return { ok: false, status: 503, error: 'Automated key delivery is temporarily unavailable. Please try again shortly or contact support.' };
     }
